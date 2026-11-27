@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderStatus {
+  pending
+  approved
+  declined
+  failed
+  expired
+  refunded
+}
+
+enum OrderEventSource {
+  api
+  webhook
+  gateway
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  orders Order[]
+
+  @@map("users")
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  title       String
+  description String
+  priceCents  Int      @map("price_cents")
+  fileName    String   @map("file_name")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  orders Order[]
+
+  @@map("products")
+}
+
+model Order {
+  id               String      @id @default(uuid())
+  userId           String      @map("user_id")
+  productId        String      @map("product_id")
+  amountCents      Int         @map("amount_cents")
+  status           OrderStatus @default(pending)
+  gatewayPaymentId String?     @unique @map("gateway_payment_id")
+  pixCode          String?     @map("pix_code")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  user    User         @relation(fields: [userId], references: [id])
+  product Product      @relation(fields: [productId], references: [id])
+  events  OrderEvent[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("orders")
+}
+
+model OrderEvent {
+  id        String           @id @default(uuid())
+  orderId   String           @map("order_id")
+  from      OrderStatus?
+  to        OrderStatus
+  source    OrderEventSource
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_events")
+}
+
+model WebhookEvent {
+  eventId    String   @id @map("event_id")
+  paymentId  String   @map("payment_id")
+  type       String
+  outcome    String
+  receivedAt DateTime @default(now()) @map("received_at")
+
+  @@map("webhook_events")
+}
+
+// Tabela gerenciada pelo connect-pg-simple para armazenar sessões no Postgres
+model Session {
+  sid    String   @id @db.VarChar
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], map: "IDX_session_expire")
+  @@map("session")
+}

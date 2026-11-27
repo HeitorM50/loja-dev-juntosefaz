@@ -22,9 +22,12 @@ com a Juntos Se Faz real.
 | BASE-02 | Rota que não existe responde 404 no formato padrão de erro                                     | integr. |
 | BASE-03 | JSON malformado no corpo responde 400 `INVALID_JSON`, sem mostrar detalhes internos            | integr. |
 | BASE-04 | Erro inesperado responde 500 com mensagem genérica e sem stack trace                           | integr. |
-| BASE-05 | O app se recusa a iniciar se faltar `JSF_API_TOKEN`, `SESSION_SECRET` ou `WEBHOOK_SECRET`, e diz qual falta | unid. |
+| BASE-05 | O app se recusa a iniciar se faltar `JSF_API_TOKEN`, `SESSION_SECRET` ou `WEBHOOK_SECRET` (ou se um segredo for curto demais, ou o gateway não for https em produção), e diz exatamente qual variável está errada | unid. |
 | BASE-06 | As respostas trazem cabeçalhos de segurança (ex.: `X-Content-Type-Options: nosniff`)           | integr. |
 | BASE-07 | O seed cria os produtos do catálogo, e rodar o seed duas vezes não duplica nada                | integr. |
+| BASE-08 | Corpo maior que o limite responde 413 `PAYLOAD_TOO_LARGE` no formato padrão de erro, e não 500 | integr. |
+| BASE-09 | A rota de teste `/__test/login` só existe com NODE_ENV=test (404 em development e production), e o servidor real se recusa a iniciar com NODE_ENV=test | integr. |
+| BASE-10 | `GET /health` com o banco fora do ar responde 503 com `status: "error"` e `db: "down"`         | integr. |
 
 ## DOM — Máquina de estados do pagamento (tarefa #1)
 
@@ -42,7 +45,10 @@ com a Juntos Se Faz real.
 | DOM-10 | Um status desconhecido é rejeitado                                                                  | unid.   |
 | DOM-11 | Mudar o status de um pedido grava o novo status e uma linha no histórico (de, para, origem, data)   | integr. |
 | DOM-12 | Uma mudança proibida não altera nada no banco                                                       | integr. |
-| DOM-13 | 3990 centavos viram 39.9 reais para o gateway, e 100 centavos viram 1                               | unid.   |
+| DOM-13 | Centavos viram reais para o gateway sem erro de arredondamento (3990 → 39.9, 1999 → 19.99, 100 → 1, 1 → 0.01), e valores negativos ou quebrados são recusados | unid.   |
+| DOM-14 | Todas as 36 combinações de/para batem com a tabela de status do contrato                            | unid.   |
+| DOM-15 | Duas mudanças iguais ao mesmo tempo no mesmo pedido gravam um histórico só, e nenhuma delas dá erro | integr. |
+| DOM-16 | Mudar o status de um pedido inexistente dá "não encontrado", e um status desconhecido é recusado sem tocar no banco | integr. |
 
 ## GW — Cliente do gateway Juntos Se Faz (tarefa #1)
 
@@ -59,6 +65,16 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | GW-07 | Aprovar, recusar e estornar chamam `/payments/:id/approve`, `/decline` e `/refund`                     | unid.   |
 | GW-08 | O token nunca aparece em mensagens de erro nem em logs                                                 | unid.   |
 | GW-09 | Com o token real, criar um Pix na Juntos Se Faz staging devolve um `pix_code` (só roda se houver token) | e2e    |
+| GW-10 | Gateway que responde sucesso sem `id` ou sem `pix_code`, com JSON quebrado, ou que recusa a conexão vira erro "gateway indisponível" | unid. |
+| GW-11 | Gateway respondendo 400, 403 ou 404 vira "erro de integração" (não adianta tentar de novo) e fica registrado no log sem o token | unid. |
+
+## PROD — Catálogo de produtos (tarefa #1)
+
+| ID      | Caso                                                                                  | Tipo    |
+| ------- | ------------------------------------------------------------------------------------- | ------- |
+| PROD-01 | `GET /api/products` lista os produtos ativos com slug, título, descrição e preço em centavos, sem expor o arquivo | integr. |
+| PROD-02 | `GET /api/products/:slug` devolve o produto; slug inexistente responde 404             | integr. |
+| PROD-03 | Produto inativo pedido pelo slug responde 404                                         | integr. |
 
 ## AUTH — Cadastro e login (tarefa #4)
 
@@ -144,4 +160,4 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 
 ---
 
-**Total:** 86 casos (BASE 7 · DOM 13 · GW 9 · AUTH 11 · PED 19 · WH 14 · UI 12 · DOC 1).
+**Total:** 97 casos (BASE 10 · DOM 16 · GW 11 · PROD 3 · AUTH 11 · PED 19 · WH 14 · UI 12 · DOC 1).

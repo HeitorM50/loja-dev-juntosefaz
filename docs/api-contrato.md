@@ -28,9 +28,12 @@
 | 404  | `NOT_FOUND`               | Recurso inexistente ou de outro usuário        |
 | 409  | `EMAIL_TAKEN`             | Cadastro com e-mail já usado                   |
 | 409  | `INVALID_TRANSITION`      | Mudança de status proibida                     |
+| 413  | `PAYLOAD_TOO_LARGE`       | Corpo acima do limite                          |
 | 429  | `TOO_MANY_REQUESTS`       | Rate limit                                     |
 | 502  | `PAYMENT_PROVIDER_ERROR`  | Gateway fora do ar, recusou a credencial etc.  |
 | 500  | `INTERNAL_ERROR`          | Erro inesperado (mensagem genérica, sem stack) |
+
+> Falhas do gateway (indisponível, credencial, validação ou erro de integração) chegam ao cliente como `502 PAYMENT_PROVIDER_ERROR` com mensagem amigável. O tipo exato fica só no log.
 
 ## Status do pedido
 
@@ -50,7 +53,7 @@ Mesmo status de novo → "sem mudança" (não é erro e não grava histórico).
 
 | Método | Rota      | Resposta                                     |
 | ------ | --------- | -------------------------------------------- |
-| GET    | `/health` | `200 { "status": "ok", "db": "ok" }`         |
+| GET    | `/health` | `200 { "status": "ok", "db": "ok" }` ou `503 { "status": "error", "db": "down" }` |
 | GET    | `/api/docs` | Swagger UI (tarefa #6)                     |
 
 ### Autenticação

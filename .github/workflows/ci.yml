@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: loja
+          POSTGRES_PASSWORD: loja
+          POSTGRES_DB: loja_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U loja -d loja_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://loja:loja@localhost:5433/loja_test
+      DATABASE_URL_TEST: postgresql://loja:loja@localhost:5433/loja_test
+      DB_TEST_PORT: '5433'
+      JSF_API_URL: https://www.juntosefaz.com.br/gateway/api/v1
+      SESSION_SECRET: segredo-falso-de-ci-para-sessao-com-mais-de-32-caracteres
+      WEBHOOK_SECRET: segredo-falso-de-ci-para-webhook-com-mais-de-32-caracteres
+      APP_URL: http://localhost:3000
+      PORT: '3000'
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Gerar Prisma Client e aplicar migrations
+        run: npx prisma generate && npx prisma migrate deploy
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Testes
+        run: npm test
+
+      - name: Conferir cobertura de casos
+        run: npm run casos -- BASE DOM GW PROD
