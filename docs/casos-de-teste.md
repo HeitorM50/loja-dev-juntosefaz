@@ -1,0 +1,147 @@
+# Casos de teste — Loja Dev
+
+> **Como ler:** cada linha é uma regra do sistema, escrita em português. Antes de
+> qualquer código existir, cada caso vira um teste automático com **exatamente** o mesmo
+> título (`ID — Caso`). O teste roda primeiro **vermelho** (o código ainda não existe) e
+> depois **verde**. `npm run casos` garante que nenhum caso fica sem teste.
+>
+> **Como revisar:** pergunte, para cada grupo, *"isso é o que eu quero?"* e *"faltou
+> algum caso?"*. Marque o que quiser mudar e o caso é ajustado antes do código.
+
+Legenda da coluna **Tipo**: `unid.` = testa uma função sozinha · `integr.` = chama a API
+de verdade, com banco de verdade · `manual` = conferido a olho (screenshot) · `e2e` = fala
+com a Juntos Se Faz real.
+
+---
+
+## BASE — O esqueleto do servidor (tarefa #1)
+
+| ID      | Caso                                                                                           | Tipo    |
+| ------- | ---------------------------------------------------------------------------------------------- | ------- |
+| BASE-01 | `GET /health` com o banco no ar responde 200 com `status: "ok"`                                | integr. |
+| BASE-02 | Rota que não existe responde 404 no formato padrão de erro                                     | integr. |
+| BASE-03 | JSON malformado no corpo responde 400 `INVALID_JSON`, sem mostrar detalhes internos            | integr. |
+| BASE-04 | Erro inesperado responde 500 com mensagem genérica e sem stack trace                           | integr. |
+| BASE-05 | O app se recusa a iniciar se faltar `JSF_API_TOKEN`, `SESSION_SECRET` ou `WEBHOOK_SECRET`, e diz qual falta | unid. |
+| BASE-06 | As respostas trazem cabeçalhos de segurança (ex.: `X-Content-Type-Options: nosniff`)           | integr. |
+| BASE-07 | O seed cria os produtos do catálogo, e rodar o seed duas vezes não duplica nada                | integr. |
+
+## DOM — Máquina de estados do pagamento (tarefa #1)
+
+| ID     | Caso                                                                                                | Tipo    |
+| ------ | --------------------------------------------------------------------------------------------------- | ------- |
+| DOM-01 | De "aguardando" pode ir para "pago"                                                                 | unid.   |
+| DOM-02 | De "aguardando" pode ir para "recusado"                                                             | unid.   |
+| DOM-03 | De "aguardando" pode ir para "falhou"                                                               | unid.   |
+| DOM-04 | De "aguardando" pode ir para "expirado"                                                             | unid.   |
+| DOM-05 | De "pago" pode ir para "estornado"                                                                  | unid.   |
+| DOM-06 | De "recusado" **não** pode ir para "estornado" (nunca foi pago)                                     | unid.   |
+| DOM-07 | De "pago" **não** pode voltar para "aguardando"                                                     | unid.   |
+| DOM-08 | Estados finais (recusado, falhou, expirado, estornado) não vão para lugar nenhum                    | unid.   |
+| DOM-09 | Ir para o mesmo status de novo é "sem mudança": não é erro e não grava histórico                    | unid.   |
+| DOM-10 | Um status desconhecido é rejeitado                                                                  | unid.   |
+| DOM-11 | Mudar o status de um pedido grava o novo status e uma linha no histórico (de, para, origem, data)   | integr. |
+| DOM-12 | Uma mudança proibida não altera nada no banco                                                       | integr. |
+| DOM-13 | 3990 centavos viram 39.9 reais para o gateway, e 100 centavos viram 1                               | unid.   |
+
+## GW — Cliente do gateway Juntos Se Faz (tarefa #1)
+
+Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
+
+| ID    | Caso                                                                                                   | Tipo    |
+| ----- | ------------------------------------------------------------------------------------------------------ | ------- |
+| GW-01 | Criar Pix envia `POST /payments` com valor em reais, `BRL`, `pix`, a referência do pedido e o token Bearer | unid. |
+| GW-02 | Resposta 201 do gateway devolve o id do pagamento, o status e o código Pix                             | unid.   |
+| GW-03 | Gateway respondendo 401 vira erro "credencial do gateway inválida"                                     | unid.   |
+| GW-04 | Gateway respondendo 422 vira erro de validação do gateway                                              | unid.   |
+| GW-05 | Gateway respondendo 429 ou 5xx vira erro "gateway indisponível"                                        | unid.   |
+| GW-06 | Gateway que demora mais de 5 segundos vira erro "gateway indisponível"                                 | unid.   |
+| GW-07 | Aprovar, recusar e estornar chamam `/payments/:id/approve`, `/decline` e `/refund`                     | unid.   |
+| GW-08 | O token nunca aparece em mensagens de erro nem em logs                                                 | unid.   |
+| GW-09 | Com o token real, criar um Pix na Juntos Se Faz staging devolve um `pix_code` (só roda se houver token) | e2e    |
+
+## AUTH — Cadastro e login (tarefa #4)
+
+| ID      | Caso                                                                                         | Tipo    |
+| ------- | -------------------------------------------------------------------------------------------- | ------- |
+| AUTH-01 | Cadastro válido responde 201, já deixa o usuário logado e não devolve senha nem hash         | integr. |
+| AUTH-02 | A senha é guardada como hash bcrypt, nunca como texto                                        | integr. |
+| AUTH-03 | Cadastro com e-mail já usado responde 409                                                    | integr. |
+| AUTH-04 | Cadastro com e-mail inválido, senha com menos de 8 caracteres ou nome vazio responde 400 dizendo qual campo | integr. |
+| AUTH-05 | `Fulano@Email.com ` e `fulano@email.com` são o mesmo e-mail                                   | integr. |
+| AUTH-06 | Login correto responde 200 e cria cookie de sessão `httpOnly` e `SameSite=Lax`               | integr. |
+| AUTH-07 | Senha errada e e-mail inexistente respondem o mesmo 401, com a mesma mensagem                | integr. |
+| AUTH-08 | `/api/auth/me` devolve o usuário logado, e sem sessão responde 401                           | integr. |
+| AUTH-09 | Depois do logout, `/api/auth/me` responde 401                                                 | integr. |
+| AUTH-10 | Rota protegida da API sem login responde 401                                                 | integr. |
+| AUTH-11 | Mais de 10 tentativas de login em 15 minutos do mesmo IP responde 429                        | integr. |
+
+## PED — Pedidos e pagamentos (tarefa #2)
+
+| ID     | Caso                                                                                                 | Tipo    |
+| ------ | ---------------------------------------------------------------------------------------------------- | ------- |
+| PED-01 | Usuário logado compra um produto: responde 201, status "aguardando", com código Pix e o preço do produto | integr. |
+| PED-02 | Mandar um preço no corpo da compra é ignorado: vale o preço do banco                                 | integr. |
+| PED-03 | Comprar produto que não existe responde 404                                                          | integr. |
+| PED-04 | Compra sem `productSlug` responde 400                                                                | integr. |
+| PED-05 | Compra sem login responde 401                                                                        | integr. |
+| PED-06 | Se o gateway estiver fora do ar, responde 502, o pedido fica gravado como "falhou" e a mensagem é amigável | integr. |
+| PED-07 | Se o gateway recusar a credencial, responde 502 sem mostrar o token                                  | integr. |
+| PED-08 | O dono vê o pedido com status, produto e histórico                                                   | integr. |
+| PED-09 | Ver o pedido de outro usuário responde 404                                                           | integr. |
+| PED-10 | "Meus pedidos" lista só os pedidos do usuário, do mais novo para o mais antigo                       | integr. |
+| PED-11 | Estornar um pedido pago responde 200, chama o estorno no gateway e o status vira "estornado"         | integr. |
+| PED-12 | Estornar um pedido recusado responde 409 e o status continua "recusado"                              | integr. |
+| PED-13 | Estornar um pedido que ainda está aguardando responde 409                                            | integr. |
+| PED-14 | O dono de um pedido pago consegue baixar o arquivo                                                   | integr. |
+| PED-15 | Baixar um pedido que ainda está aguardando responde 403 "pagamento ainda não aprovado"               | integr. |
+| PED-16 | Baixar o pedido de outro usuário responde 404                                                        | integr. |
+| PED-17 | Depois do estorno, o download é bloqueado (403)                                                      | integr. |
+| PED-18 | Um id de pedido malformado responde 400                                                              | integr. |
+| PED-19 | Cada mudança de status aparece no histórico com data e origem (api, webhook ou gateway)              | integr. |
+
+## WH — Webhook e simulador de pagamento (tarefa #3)
+
+| ID    | Caso                                                                                                    | Tipo    |
+| ----- | ------------------------------------------------------------------------------------------------------- | ------- |
+| WH-01 | Webhook "pagamento aprovado" com assinatura válida muda o pedido de "aguardando" para "pago" (origem webhook) | integr. |
+| WH-02 | Webhook com assinatura errada responde 401 e não muda nada                                              | integr. |
+| WH-03 | Webhook sem assinatura responde 401                                                                     | integr. |
+| WH-04 | Webhook com o corpo alterado depois de assinado responde 401                                            | integr. |
+| WH-05 | O mesmo evento chegando duas vezes muda o pedido uma vez só (a segunda resposta diz "duplicado")        | integr. |
+| WH-06 | Webhook de um pagamento que não conhecemos responde 200, é ignorado e fica registrado                   | integr. |
+| WH-07 | Webhook com mudança proibida (ex.: aprovar um pedido estornado) responde 200, é ignorado e o status se mantém | integr. |
+| WH-08 | Webhook sem `event_id` ou com tipo desconhecido responde 400                                            | integr. |
+| WH-09 | Webhook "pagamento recusado" muda o pedido para "recusado"                                              | integr. |
+| WH-10 | "Simular pagamento aprovado" chama a aprovação no gateway, envia um webhook assinado e o pedido vira "pago" | integr. |
+| WH-11 | "Simular pagamento recusado" deixa o pedido "recusado"                                                  | integr. |
+| WH-12 | Simular o pagamento do pedido de outro usuário responde 404                                             | integr. |
+| WH-13 | Simular o pagamento de um pedido que não está aguardando responde 409                                   | integr. |
+| WH-14 | Simular sem login responde 401                                                                          | integr. |
+
+## UI — Telas (tarefa #5)
+
+| ID    | Caso                                                                                                    | Tipo    |
+| ----- | ------------------------------------------------------------------------------------------------------- | ------- |
+| UI-01 | O catálogo (`/`) mostra cada produto com nome, preço no formato `R$ 39,90` e link para o detalhe         | integr. |
+| UI-02 | A página do produto mostra os detalhes; produto inexistente mostra uma página 404 amigável              | integr. |
+| UI-03 | Visitante que tenta comprar é levado para `/entrar`, e depois do login volta ao produto                 | integr. |
+| UI-04 | Os formulários de entrar e cadastrar têm rótulo em cada campo e mostram o erro ao lado do campo         | integr. |
+| UI-05 | `/pedidos` sem login leva para `/entrar`                                                                | integr. |
+| UI-06 | `/pedidos` lista os pedidos com selo de status em português (Aguardando pagamento, Pago, Recusado, Falhou, Expirado, Estornado) | integr. |
+| UI-07 | O pedido aguardando mostra o código Pix simulado, um botão de copiar, os botões de simular e a atualização automática do status | integr. |
+| UI-08 | O pedido pago mostra o botão Baixar e não mostra os botões de simular                                   | integr. |
+| UI-09 | O pedido de outro usuário mostra uma página 404 amigável                                                | integr. |
+| UI-10 | Toda tela tem uma área de aviso (`role="alert"`) onde os erros da API aparecem                          | integr. |
+| UI-11 | O topo mostra "Entrar" para visitante, e o nome do usuário com "Sair" para quem está logado              | integr. |
+| UI-12 | Em 375 px de largura (celular) nenhuma tela tem rolagem para o lado e os botões são fáceis de tocar     | manual  |
+
+## DOC — Documentação da API (tarefa #6)
+
+| ID     | Caso                                                                          | Tipo    |
+| ------ | ----------------------------------------------------------------------------- | ------- |
+| DOC-01 | `/api/docs` abre o Swagger e lista todas as rotas deste contrato              | integr. |
+
+---
+
+**Total:** 86 casos (BASE 7 · DOM 13 · GW 9 · AUTH 11 · PED 19 · WH 14 · UI 12 · DOC 1).

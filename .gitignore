@@ -1,0 +1,12 @@
+# Segredos — nunca versionar
+.env
+.env.*
+!.env.example
+
+# Configuração local de agentes (não faz parte da entrega)
+.claude/
+
+# Dependências e build
+node_modules/
+dist/
+coverage/
