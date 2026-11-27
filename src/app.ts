@@ -14,6 +14,7 @@ import { ordersRouter } from './modules/orders/router';
 import { pagesRouter } from './modules/pages/router';
 import { productsRouter } from './modules/products/router';
 import { webhooksRouter } from './modules/webhooks/router';
+import { simulationRouter } from './modules/webhooks/simulation-router';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -97,6 +98,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api/products', productsRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/orders', ordersRouter);
+  app.use('/api/orders', simulationRouter);
   app.use('/webhooks', webhooksRouter);
   app.use('/', pagesRouter);
 
