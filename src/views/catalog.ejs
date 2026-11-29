@@ -1,0 +1,49 @@
+<section class="hero" aria-labelledby="catalog-heading">
+  <div class="hero-content">
+    <span class="eyebrow">Materiais digitais · Entrega imediata após Pix</span>
+    <h1 id="catalog-heading" class="hero-title">
+      Atalhos práticos para acelerar sua jornada dev
+    </h1>
+    <p class="hero-subtitle">
+      Guias diretos ao ponto, templates de portfólio e checklists de entrevista
+      feitos para quem está começando em programação.
+    </p>
+  </div>
+</section>
+
+<section class="catalog-section" aria-label="Produtos disponíveis">
+  <% if (products.length === 0) { %>
+    <div class="empty-state">
+      <h2>Nenhum produto disponível no momento</h2>
+      <p>Volte em breve para conferir novos guias e templates.</p>
+    </div>
+  <% } else { %>
+    <ul class="product-grid">
+      <% for (const product of products) { %>
+        <li class="product-card">
+          <div class="product-card__body">
+            <span class="product-tag">Digital · Markdown</span>
+            <h2 class="product-card__title">
+              <a href="/produtos/<%= encodeURIComponent(product.slug) %>">
+                <%= product.title %>
+              </a>
+            </h2>
+            <p class="product-card__desc"><%= product.description %></p>
+          </div>
+          <div class="product-card__footer">
+            <div class="price-block">
+              <span class="price-label">Pix à vista</span>
+              <strong class="price-value"><%= formatarPreco(product.priceCents) %></strong>
+            </div>
+            <a
+              class="btn btn-primary"
+              href="/produtos/<%= encodeURIComponent(product.slug) %>"
+            >
+              Ver detalhes
+            </a>
+          </div>
+        </li>
+      <% } %>
+    </ul>
+  <% } %>
+</section>

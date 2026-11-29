@@ -1,0 +1,55 @@
+<a class="skip-link" href="#conteudo-principal">Ir para o conteúdo principal</a>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">&lt;/&gt;</span>
+      <span class="brand-name">Loja Dev</span>
+    </a>
+
+    <nav class="site-nav" aria-label="Navegação principal">
+      <a
+        class="nav-link<%= typeof currentPath !== 'undefined' && currentPath === '/' ? ' nav-link--active' : '' %>"
+        href="/"
+      >
+        Catálogo
+      </a>
+
+      <% if (typeof currentUser !== 'undefined' && currentUser) { %>
+        <a
+          class="nav-link<%= typeof currentPath !== 'undefined' && currentPath.startsWith('/pedidos') ? ' nav-link--active' : '' %>"
+          href="/pedidos"
+        >
+          Meus pedidos
+        </a>
+        <div class="nav-user">
+          <span class="user-greeting" title="<%= currentUser.email %>">
+            <span class="user-avatar" aria-hidden="true"><%= currentUser.name.trim().charAt(0).toUpperCase() %></span>
+            <span class="user-name"><%= currentUser.name %></span>
+          </span>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            data-action="logout"
+          >
+            Sair
+          </button>
+        </div>
+      <% } else { %>
+        <div class="nav-auth">
+          <a
+            class="btn btn-ghost btn-sm"
+            href="/entrar"
+          >
+            Entrar
+          </a>
+          <a
+            class="btn btn-primary btn-sm"
+            href="/cadastrar"
+          >
+            Cadastrar
+          </a>
+        </div>
+      <% } %>
+    </nav>
+  </div>
+</header>

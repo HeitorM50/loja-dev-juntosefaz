@@ -4,8 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><%= typeof title !== 'undefined' ? title : 'Loja Dev' %></title>
+    <link rel="stylesheet" href="/css/app.css" />
   </head>
   <body>
-    <main><%- typeof body !== 'undefined' ? body : '' %></main>
+    <%- include('partials/header') %>
+
+    <main id="conteudo-principal" class="site-main">
+      <div class="container">
+        <%- include('partials/alert') %>
+        <%- typeof body !== 'undefined' ? body : '' %>
+      </div>
+    </main>
+
+    <%- include('partials/footer') %>
+
+    <script src="/js/common.js" defer></script>
+    <% if (typeof scripts !== 'undefined' && Array.isArray(scripts)) { %>
+      <% for (const src of scripts) { %>
+        <script src="<%= src %>" defer></script>
+      <% } %>
+    <% } %>
   </body>
 </html>

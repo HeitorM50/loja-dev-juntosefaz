@@ -1,0 +1,323 @@
+/* global window, document, navigator, setInterval, clearInterval, setTimeout */
+(function initOrderDetailPage() {
+  const root = document.querySelector('[data-order-id]');
+  if (!root || !window.LojaDev) return;
+
+  const { showAlert, clearAlert, apiRequest } = window.LojaDev;
+
+  const STATUS_LABELS = {
+    pending: 'Aguardando pagamento',
+    approved: 'Pago',
+    declined: 'Recusado',
+    failed: 'Falhou',
+    expired: 'Expirado',
+    refunded: 'Estornado',
+  };
+
+  const STATUS_CLASSES = {
+    pending: 'badge--pending',
+    approved: 'badge--approved',
+    declined: 'badge--declined',
+    failed: 'badge--failed',
+    expired: 'badge--expired',
+    refunded: 'badge--refunded',
+  };
+
+  const SOURCE_LABELS = {
+    api: 'API',
+    webhook: 'Webhook',
+    gateway: 'Gateway',
+  };
+
+  const orderId = root.getAttribute('data-order-id');
+  const pollIntervalMs =
+    Number(root.getAttribute('data-poll-interval')) || 5000;
+  let currentStatus = root.getAttribute('data-order-status') || 'pending';
+  let pollTimer = null;
+
+  const statusBadge = root.querySelector('[data-status-badge]');
+  const pollingIndicator = root.querySelector('[data-polling-indicator]');
+  const pendingSection = root.querySelector('[data-pending-section]');
+  const approvedSlot = root.querySelector('[data-approved-slot]');
+  const historyList = root.querySelector('[data-order-history]');
+
+  function bindRefundButton(button) {
+    if (!button || button.dataset.bound === 'true') return;
+    button.dataset.bound = 'true';
+    button.addEventListener('click', async function () {
+      clearAlert();
+      button.disabled = true;
+      try {
+        const result = await apiRequest(
+          '/api/orders/' + encodeURIComponent(orderId) + '/refund',
+          { method: 'POST' },
+        );
+        if (!result.ok) {
+          const apiErr = result.data && result.data.error;
+          showAlert(
+            (apiErr && apiErr.message) ||
+              'Não foi possível estornar o pedido.',
+            'error',
+          );
+          button.disabled = false;
+          return;
+        }
+        if (result.data && result.data.order) {
+          applyOrderStatus(result.data.order);
+        }
+        await refreshOrderStatus();
+        showAlert('Pedido estornado com sucesso.', 'info');
+      } catch {
+        showAlert('Erro de conexão ao solicitar estorno.', 'error');
+        button.disabled = false;
+      }
+    });
+  }
+
+  function ensureApprovedSection() {
+    let section = root.querySelector('[data-approved-section]');
+    if (section) {
+      section.hidden = false;
+      return;
+    }
+    if (!approvedSlot) return;
+
+    section = document.createElement('section');
+    section.className = 'panel download-panel';
+    section.setAttribute('data-approved-section', '');
+    section.setAttribute('aria-labelledby', 'download-heading');
+
+    const title = document.createElement('h2');
+    title.id = 'download-heading';
+    title.className = 'panel__title';
+    title.textContent = 'Material liberado';
+
+    const subtitle = document.createElement('p');
+    subtitle.className = 'panel__subtitle';
+    subtitle.textContent =
+      'Seu pagamento foi confirmado. Clique no botão abaixo para baixar o arquivo.';
+
+    const actions = document.createElement('div');
+    actions.className = 'download-actions';
+
+    const downloadLink = document.createElement('a');
+    downloadLink.className = 'btn btn-primary';
+    downloadLink.href = '/api/orders/' + encodeURIComponent(orderId) + '/download';
+    downloadLink.setAttribute('download', '');
+    downloadLink.textContent = 'Baixar arquivo';
+
+    const refundBtn = document.createElement('button');
+    refundBtn.type = 'button';
+    refundBtn.className = 'btn btn-ghost';
+    refundBtn.setAttribute('data-action', 'refund-order');
+    refundBtn.textContent = 'Solicitar estorno';
+    bindRefundButton(refundBtn);
+
+    actions.appendChild(downloadLink);
+    actions.appendChild(refundBtn);
+    section.appendChild(title);
+    section.appendChild(subtitle);
+    section.appendChild(actions);
+    approvedSlot.appendChild(section);
+  }
+
+  function formatDateTime(isoString) {
+    try {
+      return new Intl.DateTimeFormat('pt-BR', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }).format(new Date(isoString));
+    } catch {
+      return isoString || '';
+    }
+  }
+
+  function renderHistory(history) {
+    if (!historyList || !Array.isArray(history) || history.length === 0) return;
+    historyList.innerHTML = '';
+
+    history.forEach(function (ev) {
+      const li = document.createElement('li');
+      li.className = 'timeline__item';
+
+      const dot = document.createElement('span');
+      dot.className = 'timeline__dot';
+      dot.setAttribute('aria-hidden', 'true');
+
+      const content = document.createElement('div');
+      content.className = 'timeline__content';
+
+      const title = document.createElement('strong');
+      const toLabel = STATUS_LABELS[ev.to] || ev.to;
+      if (ev.from) {
+        const fromLabel = STATUS_LABELS[ev.from] || ev.from;
+        title.textContent = fromLabel + ' → ' + toLabel;
+      } else {
+        title.textContent = toLabel;
+      }
+
+      const meta = document.createElement('span');
+      meta.className = 'timeline__meta';
+      const sourceLabel = SOURCE_LABELS[ev.source] || ev.source;
+      meta.textContent =
+        'Origem: ' + sourceLabel + ' · ' + formatDateTime(ev.createdAt);
+
+      content.appendChild(title);
+      content.appendChild(meta);
+      li.appendChild(dot);
+      li.appendChild(content);
+      historyList.appendChild(li);
+    });
+  }
+
+  function stopPolling() {
+    if (pollTimer !== null) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    if (pollingIndicator) {
+      pollingIndicator.hidden = true;
+    }
+  }
+
+  function applyOrderStatus(order) {
+    if (!order || !order.status) return;
+    currentStatus = order.status;
+    root.setAttribute('data-order-status', currentStatus);
+
+    if (statusBadge) {
+      statusBadge.textContent = STATUS_LABELS[currentStatus] || currentStatus;
+      statusBadge.className =
+        'badge badge--lg ' + (STATUS_CLASSES[currentStatus] || 'badge--neutral');
+    }
+
+    if (order.history) {
+      renderHistory(order.history);
+    }
+
+    if (currentStatus !== 'pending') {
+      stopPolling();
+      if (pendingSection) {
+        pendingSection.hidden = true;
+      }
+    }
+
+    if (currentStatus === 'approved') {
+      ensureApprovedSection();
+    } else {
+      const existingApproved = root.querySelector('[data-approved-section]');
+      if (existingApproved) {
+        existingApproved.remove();
+      }
+    }
+  }
+
+  async function refreshOrderStatus() {
+    try {
+      const result = await apiRequest(
+        '/api/orders/' + encodeURIComponent(orderId),
+        { method: 'GET' },
+      );
+      if (!result.ok) {
+        if (result.status === 401 || result.status === 404) {
+          stopPolling();
+        }
+        return;
+      }
+      if (result.data && result.data.order) {
+        applyOrderStatus(result.data.order);
+      }
+    } catch {
+      // Falha transitória de rede no polling: tenta novamente no próximo ciclo
+    }
+  }
+
+  // Botão copiar código Pix (UI-07)
+  const copyBtn = root.querySelector('[data-action="copy-pix"]');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async function () {
+      const pixCode = copyBtn.getAttribute('data-pix-code') || '';
+      const input = document.getElementById('pix-code-input');
+      const originalText = copyBtn.textContent;
+
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(pixCode);
+        } else if (input) {
+          input.select();
+          document.execCommand('copy');
+        }
+        copyBtn.textContent = 'Código copiado!';
+        showAlert('Código Pix copiado para a área de transferência.', 'success');
+        setTimeout(function () {
+          copyBtn.textContent = originalText;
+        }, 2500);
+      } catch {
+        showAlert('Não foi possível copiar automaticamente. Selecione e copie o código.', 'info');
+      }
+    });
+  }
+
+  // Botões de simular pagamento (UI-07)
+  const simulateButtons = root.querySelectorAll(
+    '[data-action="simulate-payment"]',
+  );
+  simulateButtons.forEach(function (button) {
+    button.addEventListener('click', async function () {
+      const resultado = button.getAttribute('data-result');
+      if (!resultado) return;
+
+      clearAlert();
+      simulateButtons.forEach(function (b) {
+        b.disabled = true;
+      });
+
+      try {
+        const result = await apiRequest(
+          '/api/orders/' + encodeURIComponent(orderId) + '/simular-pagamento',
+          {
+            method: 'POST',
+            body: JSON.stringify({ resultado: resultado }),
+          },
+        );
+
+        if (!result.ok) {
+          const apiErr = result.data && result.data.error;
+          showAlert(
+            (apiErr && apiErr.message) ||
+              'Não foi possível simular o pagamento.',
+            'error',
+          );
+          simulateButtons.forEach(function (b) {
+            b.disabled = false;
+          });
+          return;
+        }
+
+        if (result.data && result.data.order) {
+          applyOrderStatus(result.data.order);
+        }
+        await refreshOrderStatus();
+        showAlert(
+          resultado === 'aprovado'
+            ? 'Pagamento aprovado! Seu download já está liberado.'
+            : 'Pagamento recusado simulado com sucesso.',
+          resultado === 'aprovado' ? 'success' : 'info',
+        );
+      } catch {
+        showAlert('Erro de conexão ao simular o pagamento.', 'error');
+        simulateButtons.forEach(function (b) {
+          b.disabled = false;
+        });
+      }
+    });
+  });
+
+  // Botão de estorno (opcional quando aprovado)
+  bindRefundButton(root.querySelector('[data-action="refund-order"]'));
+
+  // Polling automático a cada 5s enquanto o pedido estiver aguardando (D6, UI-07)
+  if (currentStatus === 'pending') {
+    pollTimer = setInterval(refreshOrderStatus, pollIntervalMs);
+  }
+})();

@@ -1,0 +1,93 @@
+<section class="auth-section" aria-labelledby="register-heading">
+  <div class="auth-card">
+    <h1 id="register-heading" class="auth-title">Criar conta</h1>
+    <p class="auth-subtitle">
+      Leva menos de um minuto. Você já entra logado para comprar com Pix.
+    </p>
+
+    <form
+      id="register-form"
+      class="form"
+      method="post"
+      action="/api/auth/register"
+      data-auth-form="register"
+      data-voltar="<%= voltar %>"
+      novalidate
+    >
+      <div class="form-field">
+        <label class="form-label" for="name">Nome</label>
+        <input
+          class="form-input"
+          id="name"
+          name="name"
+          type="text"
+          autocomplete="name"
+          placeholder="Como devemos te chamar"
+          minlength="2"
+          maxlength="80"
+          aria-describedby="name-error"
+          required
+        />
+        <p
+          id="name-error"
+          class="field-error"
+          data-field-error="name"
+          aria-live="polite"
+        ></p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="email">E-mail</label>
+        <input
+          class="form-input"
+          id="email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          placeholder="voce@exemplo.com"
+          aria-describedby="email-error"
+          required
+        />
+        <p
+          id="email-error"
+          class="field-error"
+          data-field-error="email"
+          aria-live="polite"
+        ></p>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="password">Senha</label>
+        <input
+          class="form-input"
+          id="password"
+          name="password"
+          type="password"
+          autocomplete="new-password"
+          placeholder="Mínimo de 8 caracteres"
+          minlength="8"
+          maxlength="72"
+          aria-describedby="password-error"
+          required
+        />
+        <p
+          id="password-error"
+          class="field-error"
+          data-field-error="password"
+          aria-live="polite"
+        ></p>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block">
+        Criar conta
+      </button>
+    </form>
+
+    <p class="auth-footer">
+      Já tem conta?
+      <a href="/entrar<%= voltar ? '?voltar=' + encodeURIComponent(voltar) : '' %>">
+        Entrar
+      </a>
+    </p>
+  </div>
+</section>

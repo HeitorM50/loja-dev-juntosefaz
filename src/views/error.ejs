@@ -3,14 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Erro — Loja Dev</title>
+    <title><%= typeof title !== 'undefined' ? title : 'Erro — Loja Dev' %></title>
+    <link rel="stylesheet" href="/css/app.css" />
   </head>
   <body>
-    <main>
-      <h1><%= typeof status !== 'undefined' ? status : 500 %></h1>
-      <p role="alert">
-        <%= typeof message !== 'undefined' ? message : 'Ocorreu um erro inesperado.' %>
-      </p>
+    <%- include('partials/header') %>
+
+    <main id="conteudo-principal" class="site-main">
+      <div class="container">
+        <%- include('partials/alert') %>
+
+        <section class="error-card" aria-labelledby="error-heading">
+          <span class="error-code" aria-hidden="true">
+            <%= typeof status !== 'undefined' ? status : 500 %>
+          </span>
+          <h1 id="error-heading" class="error-title">
+            <% if (typeof status !== 'undefined' && Number(status) === 404) { %>
+              Ops! Não encontramos o que você procura
+            <% } else { %>
+              Algo não saiu como esperado
+            <% } %>
+          </h1>
+          <p class="error-message">
+            <%= typeof message !== 'undefined' ? message : 'Ocorreu um erro inesperado.' %>
+          </p>
+          <div class="error-actions">
+            <a class="btn btn-primary" href="/">Voltar ao catálogo</a>
+            <% if (typeof currentUser !== 'undefined' && currentUser) { %>
+              <a class="btn btn-secondary" href="/pedidos">Ver meus pedidos</a>
+            <% } %>
+          </div>
+        </section>
+      </div>
     </main>
+
+    <%- include('partials/footer') %>
+    <script src="/js/common.js" defer></script>
   </body>
 </html>
