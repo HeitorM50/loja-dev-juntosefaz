@@ -41,7 +41,7 @@ export function createApp(deps: AppDependencies): Express {
   app.locals.env = env;
   app.locals.prisma = db;
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.TRUST_PROXY ? 1 : false);
   app.set('view engine', 'ejs');
   app.set('views', path.resolve(process.cwd(), 'src/views'));
 

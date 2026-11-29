@@ -83,7 +83,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | AUTH-01 | Cadastro válido responde 201, já deixa o usuário logado e não devolve senha nem hash         | integr. |
 | AUTH-02 | A senha é guardada como hash bcrypt, nunca como texto                                        | integr. |
 | AUTH-03 | Cadastro com e-mail já usado responde 409                                                    | integr. |
-| AUTH-04 | Cadastro com e-mail inválido, senha com menos de 8 caracteres ou nome vazio responde 400 dizendo qual campo | integr. |
+| AUTH-04 | Cadastro com e-mail inválido, senha com menos de 8 caracteres ou mais de 72 bytes, nome vazio ou com mais de 80 caracteres responde 400 dizendo qual campo | integr. |
 | AUTH-05 | `Fulano@Email.com ` e `fulano@email.com` são o mesmo e-mail                                   | integr. |
 | AUTH-06 | Login correto responde 200 e cria cookie de sessão `httpOnly` e `SameSite=Lax`               | integr. |
 | AUTH-07 | Senha errada e e-mail inexistente respondem o mesmo 401, com a mesma mensagem                | integr. |
@@ -91,6 +91,13 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | AUTH-09 | Depois do logout, `/api/auth/me` responde 401                                                 | integr. |
 | AUTH-10 | Rota protegida da API sem login responde 401                                                 | integr. |
 | AUTH-11 | Mais de 10 tentativas de login em 15 minutos do mesmo IP responde 429                        | integr. |
+| AUTH-12 | Login e cadastro com campo faltando ou de tipo errado (corpo vazio, senha como número) respondem 400 | integr. |
+| AUTH-13 | Depois do login, o identificador da sessão muda (proteção contra session fixation)           | integr. |
+| AUTH-14 | O login devolve só id, nome, e-mail e data de criação, nunca a senha nem o hash              | integr. |
+| AUTH-15 | O logout apaga a sessão no servidor (reenviar o cookie antigo responde 401), e logout sem estar logado responde 204 | integr. |
+| AUTH-16 | Mais de 10 cadastros em 15 minutos do mesmo IP respondem 429                                 | integr. |
+| AUTH-17 | E-mail com mais de 254 caracteres responde 400, e senha acima de 72 bytes no login responde o mesmo 401 de senha errada | integr. |
+| AUTH-18 | Com TRUST_PROXY desligado (padrão), trocar o cabeçalho X-Forwarded-For não burla o limite de tentativas de login | integr. |
 
 ## PED — Pedidos e pagamentos (tarefa #2)
 

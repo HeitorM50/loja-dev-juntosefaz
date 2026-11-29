@@ -67,7 +67,7 @@ Mesmo status de novo → "sem mudança" (não é erro e não grava histórico).
 
 - `user` = `{ id, name, email, createdAt }`. Nunca inclui senha ou hash.
 - Regras: `name` 2–80 caracteres; `email` válido, salvo em minúsculas e sem espaços;
-  `password` 8–72 caracteres.
+  `password` 8 caracteres a 72 bytes UTF-8 (o bcrypt ignora o que passa de 72 bytes; e-mail com no máximo 254 caracteres).
 - Cookie de sessão: `httpOnly`, `SameSite=Lax`, `Secure` em produção.
 
 ### Produtos (públicos)
@@ -162,3 +162,4 @@ Rótulos de status nas telas: `pending` Aguardando pagamento · `approved` Pago 
 | `APP_URL`          | `http://localhost:3000`                      | Simulador chama o webhook  |
 | `PORT`             | `3000`                                       | Porta do app               |
 | `NODE_ENV`         | `development`                                | Ambiente                   |
+| `TRUST_PROXY`      | `false`                                      | `true` só atrás de proxy reverso (ex.: Caddy na EC2) |
