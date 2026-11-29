@@ -1,0 +1,46 @@
+<section class="page-header" aria-labelledby="orders-heading">
+  <div>
+    <h1 id="orders-heading" class="page-title">Meus pedidos</h1>
+    <p class="page-subtitle">
+      Acompanhe o status dos seus pagamentos Pix e baixe seus materiais aprovados.
+    </p>
+  </div>
+  <a class="btn btn-secondary" href="/">Explorar catálogo</a>
+</section>
+
+<% if (orders.length === 0) { %>
+  <div class="empty-state">
+    <h2>Nenhum pedido ainda</h2>
+    <p>Escolha um guia ou template no catálogo para começar.</p>
+    <a class="btn btn-primary" href="/">Ver produtos</a>
+  </div>
+<% } else { %>
+  <ul class="order-list">
+    <% for (const order of orders) { %>
+      <li class="order-item" data-order-id="<%= order.id %>">
+        <div class="order-item__info">
+          <div class="order-item__top">
+            <span class="badge <%= obterClasseStatus(order.status) %>">
+              <%= obterRotuloStatus(order.status) %>
+            </span>
+            <span class="order-item__date">
+              <%= formatarDataHora(order.createdAt) %>
+            </span>
+          </div>
+          <h2 class="order-item__title">
+            <a href="/pedidos/<%= order.id %>"><%= order.product.title %></a>
+          </h2>
+          <p class="order-item__meta">
+            Pedido <code>#<%= order.id.slice(0, 8) %></code> ·
+            <strong><%= formatarPreco(order.amountCents) %></strong>
+          </p>
+        </div>
+        <div class="order-item__actions">
+          <a class="btn btn-secondary" href="/pedidos/<%= order.id %>">
+            Ver pedido
+          </a>
+        </div>
+      </li>
+    <% } %>
+  </ul>
+<% } %>

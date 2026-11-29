@@ -151,6 +151,11 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | UI-10 | Toda tela tem uma área de aviso (`role="alert"`) onde os erros da API aparecem                          | integr. |
 | UI-11 | O topo mostra "Entrar" para visitante, e o nome do usuário com "Sair" para quem está logado              | integr. |
 | UI-12 | Em 375 px de largura (celular) nenhuma tela tem rolagem para o lado e os botões são fáceis de tocar     | manual  |
+| UI-13 | Textos do banco (título, nome do usuário, código Pix) aparecem escapados: um `<script>` vira texto, não código | integr. |
+| UI-14 | Um `voltar` que aponta para fora do site (`https://…`, `//…` ou `/\…`) é ignorado em `/entrar` e `/cadastrar` | integr. |
+| UI-15 | `/pedidos/:id` sem login leva para `/entrar?voltar=/pedidos/:id`                                        | integr. |
+| UI-16 | Pedido aguardando não mostra o botão Baixar; pedido final (recusado, falhou, expirado, estornado) não mostra simulador nem Baixar | integr. |
+| UI-17 | `/pedidos` sem nenhum pedido mostra a mensagem "nenhum pedido ainda"                                    | integr. |
 
 ## DOC — Documentação da API (tarefa #6)
 

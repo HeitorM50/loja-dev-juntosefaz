@@ -1,0 +1,173 @@
+<nav class="breadcrumb" aria-label="Caminho">
+  <a href="/pedidos">← Voltar para meus pedidos</a>
+</nav>
+
+<article
+  class="order-detail"
+  data-order-id="<%= order.id %>"
+  data-order-status="<%= order.status %>"
+  data-poll-interval="5000"
+  aria-labelledby="order-title"
+>
+  <header class="order-detail__header">
+    <div>
+      <p class="order-detail__eyebrow">Pedido <code>#<%= order.id.slice(0, 8) %></code></p>
+      <h1 id="order-title" class="order-detail__title"><%= order.product.title %></h1>
+      <p class="order-detail__meta">
+        Criado em <%= formatarDataHora(order.createdAt) %> ·
+        Valor: <strong><%= formatarPreco(order.amountCents) %></strong>
+      </p>
+    </div>
+
+    <div class="order-detail__status-wrap">
+      <span
+        id="order-status-badge"
+        class="badge badge--lg <%= obterClasseStatus(order.status) %>"
+        data-status-badge
+      >
+        <%= obterRotuloStatus(order.status) %>
+      </span>
+      <% if (order.status === 'pending') { %>
+        <p class="polling-hint" data-polling-indicator aria-live="polite">
+          Atualizando status automaticamente a cada 5s...
+        </p>
+      <% } %>
+    </div>
+  </header>
+
+  <% if (order.status === 'pending') { %>
+    <section class="panel pix-panel" data-pending-section aria-labelledby="pix-heading">
+      <h2 id="pix-heading" class="panel__title">Pagamento via Pix (simulado)</h2>
+      <p class="panel__subtitle">
+        Copie o código Pix abaixo ou use os botões de simulação para testar o fluxo de aprovação em tempo real.
+      </p>
+
+      <% if (order.pixCode) { %>
+        <div class="pix-box">
+          <label class="sr-only" for="pix-code-input">Código Pix copia e cola</label>
+          <input
+            id="pix-code-input"
+            class="pix-code"
+            type="text"
+            readonly
+            value="<%= order.pixCode %>"
+          />
+          <button
+            type="button"
+            class="btn btn-secondary"
+            data-action="copy-pix"
+            data-pix-code="<%= order.pixCode %>"
+          >
+            Copiar código Pix
+          </button>
+        </div>
+      <% } %>
+
+      <div class="simulator-box">
+        <p class="simulator-box__label">Simulador do gateway (staging)</p>
+        <div class="simulator-actions">
+          <button
+            type="button"
+            class="btn btn-success"
+            data-action="simulate-payment"
+            data-result="aprovado"
+          >
+            Simular pagamento aprovado
+          </button>
+          <button
+            type="button"
+            class="btn btn-danger"
+            data-action="simulate-payment"
+            data-result="recusado"
+          >
+            Simular pagamento recusado
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <div data-approved-slot></div>
+  <% } %>
+
+  <% if (order.status === 'approved') { %>
+    <section
+      class="panel download-panel"
+      data-approved-section
+      aria-labelledby="download-heading"
+    >
+      <h2 id="download-heading" class="panel__title">Material liberado</h2>
+      <p class="panel__subtitle">
+        Seu pagamento foi confirmado. Clique no botão abaixo para baixar o arquivo.
+      </p>
+      <div class="download-actions">
+        <a
+          class="btn btn-primary"
+          href="/api/orders/<%= order.id %>/download"
+          download
+        >
+          Baixar arquivo
+        </a>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          data-action="refund-order"
+        >
+          Solicitar estorno
+        </button>
+      </div>
+    </section>
+  <% } %>
+
+  <% if (order.status !== 'pending' && order.status !== 'approved') { %>
+    <section class="panel final-panel" aria-labelledby="final-heading">
+      <h2 id="final-heading" class="panel__title">
+        Status final: <%= obterRotuloStatus(order.status) %>
+      </h2>
+      <p class="panel__subtitle">
+        Este pedido não está disponível para download. Se quiser, você pode iniciar uma nova compra.
+      </p>
+      <a
+        class="btn btn-primary"
+        href="/produtos/<%= encodeURIComponent(order.product.slug) %>"
+      >
+        Comprar novamente
+      </a>
+    </section>
+  <% } %>
+
+  <section class="panel history-panel" aria-labelledby="history-heading">
+    <h2 id="history-heading" class="panel__title">Histórico do pedido</h2>
+    <ol class="timeline" data-order-history>
+      <% if (order.events.length === 0) { %>
+        <li class="timeline__item">
+          <span class="timeline__dot" aria-hidden="true"></span>
+          <div class="timeline__content">
+            <strong><%= obterRotuloStatus(order.status) %></strong>
+            <span class="timeline__meta">
+              <%= formatarDataHora(order.createdAt) %>
+            </span>
+          </div>
+        </li>
+      <% } else { %>
+        <% for (const ev of order.events) { %>
+          <li class="timeline__item">
+            <span class="timeline__dot" aria-hidden="true"></span>
+            <div class="timeline__content">
+              <strong>
+                <% if (ev.from) { %>
+                  <%= obterRotuloStatus(ev.from) %> → <%= obterRotuloStatus(ev.to) %>
+                <% } else { %>
+                  <%= obterRotuloStatus(ev.to) %>
+                <% } %>
+              </strong>
+              <span class="timeline__meta">
+                Origem: <%= EVENT_SOURCE_LABELS[ev.source] ?? ev.source %> ·
+                <%= formatarDataHora(ev.createdAt) %>
+              </span>
+            </div>
+          </li>
+        <% } %>
+      <% } %>
+    </ol>
+  </section>
+</article>

@@ -1,4 +1,208 @@
-import { Router } from 'express';
+import type { PrismaClient } from '@prisma/client';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import {
+  buscarPedidoDoUsuario,
+  buscarProdutoPorSlug,
+  buscarUsuarioAtual,
+  listarPedidosDoUsuario,
+  listarProdutosAtivos,
+  type CurrentUser,
+} from './queries';
+import {
+  EVENT_SOURCE_LABELS,
+  formatarDataHora,
+  formatarPreco,
+  obterClasseStatus,
+  obterRotuloStatus,
+  sanitizarVoltar,
+} from './status-labels';
 
-// Rotas das telas EJS implementadas na tarefa #5
 export const pagesRouter = Router();
+
+interface RenderPageOptions {
+  title: string;
+  scripts?: string[];
+  data?: Record<string, unknown>;
+  status?: number;
+}
+
+function getPrisma(req: Request): PrismaClient {
+  return req.app.locals.prisma as PrismaClient;
+}
+
+function getCurrentUser(res: Response): CurrentUser | null {
+  return (res.locals.currentUser as CurrentUser | null) ?? null;
+}
+
+// Renderiza a view da página dentro do layout.ejs mantendo helpers compartilhados
+function renderPage(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+  view: string,
+  options: RenderPageOptions,
+): void {
+  const viewLocals = {
+    ...(options.data ?? {}),
+    currentUser: getCurrentUser(res),
+    currentPath: req.path,
+    formatarPreco,
+    formatarDataHora,
+    obterRotuloStatus,
+    obterClasseStatus,
+    EVENT_SOURCE_LABELS,
+  };
+
+  req.app.render(view, viewLocals, (err, bodyHtml) => {
+    if (err) {
+      next(err);
+      return;
+    }
+
+    res.status(options.status ?? 200).render('layout', {
+      title: options.title,
+      body: bodyHtml,
+      scripts: options.scripts ?? [],
+      currentUser: getCurrentUser(res),
+      currentPath: req.path,
+    });
+  });
+}
+
+function renderNotFoundPage(
+  req: Request,
+  res: Response,
+  message: string,
+): void {
+  res.status(404).render('error', {
+    status: 404,
+    title: 'Página não encontrada — Loja Dev',
+    message,
+    currentUser: getCurrentUser(res),
+    currentPath: req.path,
+  });
+}
+
+// Carrega o usuário logado na sessão para exibir o topo correto em todas as telas (UI-11)
+pagesRouter.use(async (req, res, next) => {
+  try {
+    const userId = req.session?.userId;
+    res.locals.currentUser = userId
+      ? await buscarUsuarioAtual(getPrisma(req), userId)
+      : null;
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Catálogo (UI-01)
+pagesRouter.get('/', async (req, res, next) => {
+  try {
+    const products = await listarProdutosAtivos(getPrisma(req));
+    renderPage(req, res, next, 'catalog', {
+      title: 'Catálogo — Loja Dev',
+      data: { products },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Detalhe do produto (UI-02, UI-03)
+pagesRouter.get('/produtos/:slug', async (req, res, next) => {
+  try {
+    const product = await buscarProdutoPorSlug(
+      getPrisma(req),
+      String(req.params.slug ?? ''),
+    );
+    if (!product) {
+      renderNotFoundPage(
+        req,
+        res,
+        'Produto não encontrado ou indisponível no catálogo.',
+      );
+      return;
+    }
+
+    renderPage(req, res, next, 'product', {
+      title: `${product.title} — Loja Dev`,
+      scripts: ['/js/product.js'],
+      data: { product },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Entrar (UI-03, UI-04)
+pagesRouter.get('/entrar', (req, res, next) => {
+  const voltar = sanitizarVoltar(req.query.voltar);
+  renderPage(req, res, next, 'login', {
+    title: 'Entrar — Loja Dev',
+    scripts: ['/js/auth.js'],
+    data: { voltar },
+  });
+});
+
+// Cadastrar (UI-04)
+pagesRouter.get('/cadastrar', (req, res, next) => {
+  const voltar = sanitizarVoltar(req.query.voltar);
+  renderPage(req, res, next, 'register', {
+    title: 'Criar conta — Loja Dev',
+    scripts: ['/js/auth.js'],
+    data: { voltar },
+  });
+});
+
+// Meus pedidos (UI-05, UI-06)
+pagesRouter.get('/pedidos', async (req, res, next) => {
+  try {
+    const currentUser = getCurrentUser(res);
+    if (!currentUser) {
+      res.redirect(302, '/entrar');
+      return;
+    }
+
+    const orders = await listarPedidosDoUsuario(getPrisma(req), currentUser.id);
+    renderPage(req, res, next, 'orders', {
+      title: 'Meus pedidos — Loja Dev',
+      data: { orders },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Detalhe do pedido (UI-05, UI-07, UI-08, UI-09, UI-15)
+pagesRouter.get('/pedidos/:id', async (req, res, next) => {
+  try {
+    const currentUser = getCurrentUser(res);
+    if (!currentUser) {
+      const orderId = String(req.params.id ?? '');
+      const candidate = `/pedidos/${encodeURIComponent(orderId)}`;
+      const safeVoltar = sanitizarVoltar(candidate);
+      const target = safeVoltar ? `/entrar?voltar=${safeVoltar}` : '/entrar';
+      res.redirect(302, target);
+      return;
+    }
+
+    const order = await buscarPedidoDoUsuario(
+      getPrisma(req),
+      currentUser.id,
+      String(req.params.id ?? ''),
+    );
+    if (!order) {
+      renderNotFoundPage(req, res, 'Pedido não encontrado.');
+      return;
+    }
+
+    renderPage(req, res, next, 'order-detail', {
+      title: `Pedido #${order.id.slice(0, 8)} — Loja Dev`,
+      scripts: ['/js/order.js'],
+      data: { order },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
