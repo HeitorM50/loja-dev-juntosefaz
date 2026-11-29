@@ -123,7 +123,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | WH-01 | Webhook "pagamento aprovado" com assinatura válida muda o pedido de "aguardando" para "pago" (origem webhook) | integr. |
 | WH-02 | Webhook com assinatura errada responde 401 e não muda nada                                              | integr. |
 | WH-03 | Webhook sem assinatura responde 401                                                                     | integr. |
-| WH-04 | Webhook com o corpo alterado depois de assinado responde 401                                            | integr. |
+| WH-04 | Webhook com o corpo alterado depois de assinado responde 401; a assinatura vale para o texto exato recebido (JSON com espaços também é aceito) | integr. |
 | WH-05 | O mesmo evento chegando duas vezes muda o pedido uma vez só (a segunda resposta diz "duplicado")        | integr. |
 | WH-06 | Webhook de um pagamento que não conhecemos responde 200, é ignorado e fica registrado                   | integr. |
 | WH-07 | Webhook com mudança proibida (ex.: aprovar um pedido estornado) responde 200, é ignorado e o status se mantém | integr. |
@@ -134,6 +134,10 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | WH-12 | Simular o pagamento do pedido de outro usuário responde 404                                             | integr. |
 | WH-13 | Simular o pagamento de um pedido que não está aguardando responde 409                                   | integr. |
 | WH-14 | Simular sem login responde 401                                                                          | integr. |
+| WH-15 | Os eventos "falhou", "expirou" e "estornado" levam o pedido ao status certo                              | integr. |
+| WH-16 | Se o gateway falhar ao simular, responde 502 e o pedido continua aguardando                             | integr. |
+| WH-17 | Simular com `resultado` inválido ou com o corpo vazio responde 400                                      | integr. |
+| WH-18 | "Aprovar" e "recusar" simulados ao mesmo tempo: só um vale, e o outro responde 409                      | integr. |
 
 ## UI — Telas (tarefa #5)
 
