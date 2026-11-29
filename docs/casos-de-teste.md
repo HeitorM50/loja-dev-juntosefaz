@@ -185,4 +185,4 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 
 ---
 
-**Total:** 115 casos (BASE 10 · DOM 16 · GW 11 · PROD 3 · AUTH 11 · PED 28 · WH 18 · UI 17 · DOC 1).
+**Total:** 122 casos (BASE 10 · DOM 16 · GW 11 · PROD 3 · AUTH 18 · PED 28 · WH 18 · UI 17 · DOC 1).
