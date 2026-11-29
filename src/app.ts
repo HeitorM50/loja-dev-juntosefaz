@@ -7,6 +7,7 @@ import { prisma as defaultPrisma } from './db/prisma';
 import { ValidationError } from './errors';
 import type { PaymentGateway } from './gateway/types';
 import { logger } from './logger';
+import { docsRouter } from './docs/router';
 import { errorHandler, notFoundHandler } from './middlewares/error-handler';
 import { createSessionMiddleware } from './middlewares/session';
 import { authRouter } from './modules/auth/router';
@@ -100,6 +101,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api/orders', ordersRouter);
   app.use('/api/orders', simulationRouter);
   app.use('/webhooks', webhooksRouter);
+  app.use('/api/docs', docsRouter);
   app.use('/', pagesRouter);
 
   app.use(notFoundHandler);
