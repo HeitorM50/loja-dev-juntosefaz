@@ -2,7 +2,7 @@
 <header class="site-header">
   <div class="container header-inner">
     <a class="brand" href="/">
-      <span class="brand-mark" aria-hidden="true">&lt;/&gt;</span>
+      <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-name">Loja Dev</span>
     </a>
 
@@ -10,6 +10,7 @@
       <a
         class="nav-link<%= typeof currentPath !== 'undefined' && currentPath === '/' ? ' nav-link--active' : '' %>"
         href="/"
+        <%= typeof currentPath !== 'undefined' && currentPath === '/' ? 'aria-current=page' : '' %>
       >
         Catálogo
       </a>

@@ -1,5 +1,7 @@
 <nav class="breadcrumb" aria-label="Caminho">
-  <a href="/pedidos">← Voltar para meus pedidos</a>
+  <a href="/pedidos">Meus pedidos</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">#<%= order.id.slice(0, 8) %></span>
 </nav>
 
 <article
@@ -35,8 +37,15 @@
     </div>
   </header>
 
+  <ol class="steps" aria-label="Etapas da compra">
+    <li data-step="pedido">01 Pedido</li>
+    <li data-step="pagamento">02 Pagamento</li>
+    <li data-step="download">03 Download</li>
+  </ol>
+
   <% if (order.status === 'pending') { %>
     <section class="panel pix-panel" data-pending-section aria-labelledby="pix-heading">
+      <span class="code">PX/QR_01 · Pix simulado</span>
       <h2 id="pix-heading" class="panel__title">Pagamento via Pix (simulado)</h2>
       <p class="panel__subtitle">
         Copie o código Pix abaixo ou use os botões de simulação para testar o fluxo de aprovação em tempo real.
@@ -54,7 +63,7 @@
           />
           <button
             type="button"
-            class="btn btn-secondary"
+            class="btn btn-primary"
             data-action="copy-pix"
             data-pix-code="<%= order.pixCode %>"
           >

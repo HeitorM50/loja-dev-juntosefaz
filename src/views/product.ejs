@@ -1,10 +1,26 @@
+<% const sigla = siglaProduto(product.slug); %>
 <nav class="breadcrumb" aria-label="Caminho">
-  <a href="/">← Voltar ao catálogo</a>
+  <a href="/">Catálogo</a>
+  <span aria-hidden="true">/</span>
+  <span aria-current="page">LD-<%= sigla %></span>
 </nav>
 
 <article class="product-detail" aria-labelledby="product-title">
+  <div class="product-detail__media">
+    <%- include('partials/module', {
+      codigo: 'LD-' + sigla,
+      glifo: sigla + '//',
+      chip: null,
+      variante: 0,
+    }) %>
+  </div>
+
   <div class="product-detail__main">
-    <span class="product-tag">Download digital imediato</span>
+    <div class="product-detail__tags">
+      <span class="tag">Download digital</span>
+      <span class="tag tag--solid">.md</span>
+      <span class="code">LD-<%= sigla %></span>
+    </div>
     <h1 id="product-title" class="product-detail__title"><%= product.title %></h1>
     <p class="product-detail__desc"><%= product.description %></p>
 
@@ -13,37 +29,37 @@
       <li>Acesso imediato assim que o pagamento Pix for aprovado</li>
       <li>Disponível para baixar novamente em “Meus pedidos”</li>
     </ul>
-  </div>
 
-  <aside class="checkout-card" aria-label="Resumo da compra">
-    <p class="checkout-card__label">Valor único via Pix</p>
-    <p class="checkout-card__price"><%= formatarPreco(product.priceCents) %></p>
-    <p class="checkout-card__note">
-      Sem mensalidade. Código Pix gerado na hora com atualização automática.
-    </p>
-
-    <% if (currentUser) { %>
-      <button
-        type="button"
-        class="btn btn-primary btn-block"
-        data-action="buy-product"
-        data-product-slug="<%= product.slug %>"
-      >
-        Comprar com Pix
-      </button>
-    <% } else { %>
-      <a
-        class="btn btn-primary btn-block"
-        href="/entrar?voltar=/produtos/<%= encodeURIComponent(product.slug) %>"
-      >
-        Entrar para comprar
-      </a>
-      <p class="checkout-card__hint">
-        Ainda não tem conta?
-        <a href="/cadastrar?voltar=/produtos/<%= encodeURIComponent(product.slug) %>">
-          Criar conta grátis
-        </a>
+    <aside class="checkout-card" aria-label="Resumo da compra">
+      <p class="checkout-card__label">Valor único via Pix</p>
+      <p class="checkout-card__price"><%= formatarPreco(product.priceCents) %></p>
+      <p class="checkout-card__note">
+        Sem mensalidade. Código Pix gerado na hora com atualização automática.
       </p>
-    <% } %>
-  </aside>
+
+      <% if (currentUser) { %>
+        <button
+          type="button"
+          class="btn btn-primary btn-lg btn-block"
+          data-action="buy-product"
+          data-product-slug="<%= product.slug %>"
+        >
+          Comprar com Pix
+        </button>
+      <% } else { %>
+        <a
+          class="btn btn-primary btn-lg btn-block"
+          href="/entrar?voltar=/produtos/<%= encodeURIComponent(product.slug) %>"
+        >
+          Entrar para comprar
+        </a>
+        <p class="checkout-card__hint">
+          Ainda não tem conta?
+          <a href="/cadastrar?voltar=/produtos/<%= encodeURIComponent(product.slug) %>">
+            Criar conta grátis
+          </a>
+        </p>
+      <% } %>
+    </aside>
+  </div>
 </article>

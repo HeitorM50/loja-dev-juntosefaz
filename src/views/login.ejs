@@ -1,69 +1,75 @@
 <section class="auth-section" aria-labelledby="login-heading">
   <div class="auth-card">
-    <h1 id="login-heading" class="auth-title">Entrar na Loja Dev</h1>
-    <p class="auth-subtitle">
-      Acesse sua conta para comprar materiais e baixar seus pedidos.
-    </p>
+    <div class="auth-card__bar" aria-hidden="true">
+      <span class="code code--ink"><span class="sq2"></span>LD/AUTH_01</span>
+      <span class="chip">01</span>
+    </div>
+    <div class="auth-card__body">
+      <h1 id="login-heading" class="auth-title">Entrar na Loja Dev</h1>
+      <p class="auth-subtitle">
+        Acesse sua conta para comprar materiais e baixar seus pedidos.
+      </p>
 
-    <form
-      id="login-form"
-      class="form"
-      method="post"
-      action="/api/auth/login"
-      data-auth-form="login"
-      data-voltar="<%= voltar %>"
-      novalidate
-    >
-      <div class="form-field">
-        <label class="form-label" for="email">E-mail</label>
-        <input
-          class="form-input"
-          id="email"
-          name="email"
-          type="email"
-          autocomplete="email"
-          placeholder="voce@exemplo.com"
-          aria-describedby="email-error"
-          required
-        />
-        <p
-          id="email-error"
-          class="field-error"
-          data-field-error="email"
-          aria-live="polite"
-        ></p>
-      </div>
+      <form
+        id="login-form"
+        class="form"
+        method="post"
+        action="/api/auth/login"
+        data-auth-form="login"
+        data-voltar="<%= voltar %>"
+        novalidate
+      >
+        <div class="form-field">
+          <label class="form-label" for="email">E-mail</label>
+          <input
+            class="form-input"
+            id="email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="voce@exemplo.com"
+            aria-describedby="email-error"
+            required
+          />
+          <p
+            id="email-error"
+            class="field-error"
+            data-field-error="email"
+            aria-live="polite"
+          ></p>
+        </div>
 
-      <div class="form-field">
-        <label class="form-label" for="password">Senha</label>
-        <input
-          class="form-input"
-          id="password"
-          name="password"
-          type="password"
-          autocomplete="current-password"
-          placeholder="Sua senha"
-          aria-describedby="password-error"
-          required
-        />
-        <p
-          id="password-error"
-          class="field-error"
-          data-field-error="password"
-          aria-live="polite"
-        ></p>
-      </div>
+        <div class="form-field">
+          <label class="form-label" for="password">Senha</label>
+          <input
+            class="form-input"
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Sua senha"
+            aria-describedby="password-error"
+            required
+          />
+          <p
+            id="password-error"
+            class="field-error"
+            data-field-error="password"
+            aria-live="polite"
+          ></p>
+        </div>
 
-      <button type="submit" class="btn btn-primary btn-block">
-        Entrar
-      </button>
-    </form>
+        <button type="submit" class="btn btn-primary btn-block">
+          Entrar <span class="btn__arrow" aria-hidden="true">&gt;&gt;</span>
+        </button>
+      </form>
 
-    <p class="auth-footer">
-      Não tem conta ainda?
-      <a href="/cadastrar<%= voltar ? '?voltar=' + encodeURIComponent(voltar) : '' %>">
-        Criar conta
-      </a>
-    </p>
+      <p class="auth-footer">
+        Não tem conta ainda?
+        <a href="/cadastrar<%= voltar ? '?voltar=' + encodeURIComponent(voltar) : '' %>">
+          Criar conta
+        </a>
+      </p>
+    </div>
   </div>
 </section>

@@ -51,6 +51,17 @@ export function obterClasseStatus(status: OrderStatus): string {
   return STATUS_BADGE_CLASSES[status] ?? 'badge--neutral';
 }
 
+// Código curto e estável do produto, usado só na interface: "guia-git-iniciantes" → "GGI"
+export function siglaProduto(slug: string): string {
+  const sigla = slug
+    .split('-')
+    .filter(Boolean)
+    .slice(0, 3)
+    .map((parte) => parte.charAt(0).toUpperCase())
+    .join('');
+  return sigla || 'LD';
+}
+
 // Permite apenas caminhos relativos internos para evitar open redirect (UI-03, UI-14)
 export function sanitizarVoltar(raw: unknown): string {
   if (typeof raw !== 'string') return '';

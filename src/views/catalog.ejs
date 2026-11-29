@@ -1,49 +1,108 @@
 <section class="hero" aria-labelledby="catalog-heading">
-  <div class="hero-content">
-    <span class="eyebrow">Materiais digitais · Entrega imediata após Pix</span>
-    <h1 id="catalog-heading" class="hero-title">
-      Atalhos práticos para acelerar sua jornada dev
-    </h1>
-    <p class="hero-subtitle">
+  <div class="hero__slab" aria-hidden="true"></div>
+  <svg class="hero__circuit circuit" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <path d="M60 372 H300 L340 332 H520" /><circle cx="60" cy="372" r="3" /><circle cx="520" cy="332" r="3" />
+    <path d="M470 40 V110 L510 150 H560" /><circle cx="470" cy="40" r="3" />
+    <path d="M980 300 H900 L860 260 H760" /><circle cx="980" cy="300" r="3" /><circle cx="760" cy="260" r="3" />
+    <path d="M600 380 L640 340 H700" /><circle cx="700" cy="340" r="3" />
+  </svg>
+
+  <div class="hero__copy">
+    <span class="code code--ink">
+      <span class="sq2" aria-hidden="true"></span>LD/CT_01 · <%= String(products.length).padStart(3, '0') %> itens
+    </span>
+    <h1 id="catalog-heading" class="hero__title">Templates e guias para devs</h1>
+    <p class="hero__lead">
       Guias diretos ao ponto, templates de portfólio e checklists de entrevista
-      feitos para quem está começando em programação.
+      feitos para quem está começando em programação. Pague com Pix e baixe na hora.
     </p>
+    <div class="hero__actions">
+      <a class="btn btn-primary" href="#produtos">
+        Ver catálogo <span class="btn__arrow" aria-hidden="true">&gt;&gt;</span>
+      </a>
+      <span class="code"><span class="xbox" aria-hidden="true">x</span>Sem assinatura</span>
+    </div>
+  </div>
+
+  <% const destaque = products[products.length - 1]; %>
+  <% if (destaque) { %>
+    <div class="hero__object">
+      <%- include('partials/module', {
+        codigo: 'LD-' + siglaProduto(destaque.slug),
+        glifo: siglaProduto(destaque.slug) + '//',
+        chip: String(products.length).padStart(2, '0'),
+        variante: 0,
+      }) %>
+    </div>
+  <% } %>
+
+  <div class="hero__foot" aria-hidden="true">
+    <div class="chev"><i></i><i></i><i></i></div>
+    <span class="code">SA/CT_II · //:<%= new Date().getFullYear() %></span>
+    <% if (destaque) { %><span class="hero__serial">LD-<%= siglaProduto(destaque.slug) %></span><% } %>
   </div>
 </section>
 
-<section class="catalog-section" aria-label="Produtos disponíveis">
-  <% if (products.length === 0) { %>
-    <div class="empty-state">
-      <h2>Nenhum produto disponível no momento</h2>
-      <p>Volte em breve para conferir novos guias e templates.</p>
+<% if (products.length === 0) { %>
+  <section id="produtos" class="empty-state" aria-label="Produtos disponíveis">
+    <svg class="empty-state__circuit circuit" viewBox="0 0 400 260" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path d="M0 220 H120 L150 190 H230" /><circle cx="230" cy="190" r="3" />
+      <path d="M400 40 H300 L270 70 H220" /><circle cx="220" cy="70" r="3" />
+    </svg>
+    <span class="chip">00</span>
+    <h2>Nenhum produto disponível no momento</h2>
+    <p>Volte em breve para conferir novos guias e templates.</p>
+  </section>
+<% } else { %>
+  <section id="produtos" class="catalog-section" aria-labelledby="produtos-heading">
+    <div class="section-bar">
+      <h2 id="produtos-heading" class="code code--ink">// Todos os produtos · <%= String(products.length).padStart(2, '0') %></h2>
+      <span class="code">Entrega imediata após o Pix</span>
     </div>
-  <% } else { %>
     <ul class="product-grid">
-      <% for (const product of products) { %>
+      <% products.forEach(function (product, i) { %>
+        <% const sigla = siglaProduto(product.slug); %>
         <li class="product-card">
+          <div class="product-card__thumb">
+            <%- include('partials/module', {
+              codigo: 'LD-' + sigla,
+              glifo: sigla + '//',
+              chip: String(i + 1).padStart(2, '0'),
+              variante: i % 2,
+            }) %>
+          </div>
           <div class="product-card__body">
-            <span class="product-tag">Digital · Markdown</span>
-            <h2 class="product-card__title">
-              <a href="/produtos/<%= encodeURIComponent(product.slug) %>">
-                <%= product.title %>
-              </a>
-            </h2>
+            <div class="product-card__top">
+              <span class="code">LD-<%= sigla %> · Digital</span>
+              <span class="code">.md</span>
+            </div>
+            <h3 class="product-card__title">
+              <a href="/produtos/<%= encodeURIComponent(product.slug) %>"><%= product.title %></a>
+            </h3>
             <p class="product-card__desc"><%= product.description %></p>
           </div>
           <div class="product-card__footer">
-            <div class="price-block">
-              <span class="price-label">Pix à vista</span>
-              <strong class="price-value"><%= formatarPreco(product.priceCents) %></strong>
-            </div>
-            <a
-              class="btn btn-primary"
-              href="/produtos/<%= encodeURIComponent(product.slug) %>"
-            >
-              Ver detalhes
-            </a>
+            <strong class="price-value"><%= formatarPreco(product.priceCents) %></strong>
+            <span class="product-card__go" aria-hidden="true">ver &gt;&gt;</span>
+          </div>
+        </li>
+      <% }) %>
+      <%# Slot livre: preenche as colunas que sobram na última linha (2 colunas no tablet, 4 no desktop) %>
+      <% const sobra2 = (2 - (products.length % 2)) % 2; %>
+      <% const sobra4 = (4 - (products.length % 4)) % 4; %>
+      <% if (sobra2 || sobra4) { %>
+        <li class="product-slot slot-2-<%= sobra2 %> slot-4-<%= sobra4 %>" aria-hidden="true">
+          <svg class="product-slot__circuit circuit" viewBox="0 0 400 200" preserveAspectRatio="none" focusable="false">
+            <path d="M0 160 H90 L120 130 H190" /><circle cx="190" cy="130" r="3" />
+            <path d="M400 40 H320 L290 70 H250" /><circle cx="250" cy="70" r="3" />
+          </svg>
+          <div class="product-slot__plate">
+            <span class="code code--ink">LD/SLOT_<%= String(products.length + 1).padStart(2, '0') %> · livre</span>
+            <p class="product-slot__title">Novos materiais em breve</p>
+            <div class="chev"><i></i><i></i><i></i></div>
           </div>
         </li>
       <% } %>
     </ul>
-  <% } %>
-</section>
+  </section>
+<% } %>

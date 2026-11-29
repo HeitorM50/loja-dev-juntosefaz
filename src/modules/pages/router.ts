@@ -15,6 +15,7 @@ import {
   obterClasseStatus,
   obterRotuloStatus,
   sanitizarVoltar,
+  siglaProduto,
 } from './status-labels';
 
 export const pagesRouter = Router();
@@ -50,6 +51,7 @@ function renderPage(
     formatarDataHora,
     obterRotuloStatus,
     obterClasseStatus,
+    siglaProduto,
     EVENT_SOURCE_LABELS,
   };
 
