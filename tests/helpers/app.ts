@@ -31,6 +31,7 @@ export function buildTestEnv(overrides: Partial<Env> = {}): Env {
     APP_URL: 'http://localhost:3000',
     PORT: 3000,
     NODE_ENV: 'test',
+    TRUST_PROXY: false,
     ...overrides,
   };
 }

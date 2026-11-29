@@ -24,6 +24,18 @@ const envSchema = z
     NODE_ENV: z
       .enum(['development', 'test', 'production'])
       .default('development'),
+    TRUST_PROXY: z
+      .preprocess((value) => {
+        if (value === undefined || value === '') return false;
+        if (typeof value === 'boolean') return value;
+        if (typeof value === 'string') {
+          const normalized = value.trim().toLowerCase();
+          if (normalized === 'true' || normalized === '1') return true;
+          if (normalized === 'false' || normalized === '0') return false;
+        }
+        return value;
+      }, z.boolean({ invalid_type_error: 'TRUST_PROXY deve ser true ou false' }))
+      .default(false),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {
