@@ -58,6 +58,14 @@ export function createApp(deps: AppDependencies): Express {
   );
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   app.use(createSessionMiddleware(env));
+  // Fontes têm nome fixo e não mudam: cache longo evita baixar de novo a cada visita
+  app.use(
+    '/fonts',
+    express.static(path.resolve(process.cwd(), 'public/fonts'), {
+      immutable: true,
+      maxAge: '365d',
+    }),
+  );
   app.use(express.static(path.resolve(process.cwd(), 'public')));
 
   app.get('/health', async (_req, res) => {

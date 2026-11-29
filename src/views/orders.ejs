@@ -1,5 +1,6 @@
 <section class="page-header" aria-labelledby="orders-heading">
   <div>
+    <span class="code"><span class="sq2" aria-hidden="true"></span>LD/SCR_04 · <%= String(orders.length).padStart(2, '0') %> pedidos</span>
     <h1 id="orders-heading" class="page-title">Meus pedidos</h1>
     <p class="page-subtitle">
       Acompanhe o status dos seus pagamentos Pix e baixe seus materiais aprovados.
@@ -10,9 +11,16 @@
 
 <% if (orders.length === 0) { %>
   <div class="empty-state">
+    <svg class="empty-state__circuit circuit" viewBox="0 0 400 260" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <path d="M0 220 H120 L150 190 H230" /><circle cx="230" cy="190" r="3" />
+      <path d="M400 40 H300 L270 70 H220" /><circle cx="220" cy="70" r="3" />
+    </svg>
+    <span class="chip">00</span>
     <h2>Nenhum pedido ainda</h2>
     <p>Escolha um guia ou template no catálogo para começar.</p>
-    <a class="btn btn-primary" href="/">Ver produtos</a>
+    <a class="btn btn-primary" href="/">
+      Ver produtos <span class="btn__arrow" aria-hidden="true">&gt;&gt;</span>
+    </a>
   </div>
 <% } else { %>
   <ul class="order-list">
@@ -36,7 +44,7 @@
           </p>
         </div>
         <div class="order-item__actions">
-          <a class="btn btn-secondary" href="/pedidos/<%= order.id %>">
+          <a class="btn btn-secondary btn-sm" href="/pedidos/<%= order.id %>">
             Ver pedido
           </a>
         </div>

@@ -1,0 +1,10 @@
+<%# Miniatura do produto em CSS puro ("módulo"). Recebe: codigo, glifo, chip (opcional), variante (0 ou 1) %>
+<div class="module" aria-hidden="true">
+  <span class="module__screws"></span>
+  <span class="module__glyph"><%= glifo %></span>
+  <% if (variante === 0) { %><span class="module__pill"></span><% } %>
+  <span class="module__knob"></span>
+  <span class="module__perf"></span>
+  <% if (typeof chip !== 'undefined' && chip) { %><span class="chip"><%= chip %></span><% } %>
+  <span class="code module__code"><%= codigo %></span>
+</div>
