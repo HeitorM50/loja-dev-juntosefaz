@@ -1,6 +1,216 @@
-import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
+import type { PrismaClient } from '@prisma/client';
+import { Router, type Application } from 'express';
+import { z } from 'zod';
+import type { Env } from '../../config/env';
+import { prisma as defaultPrisma } from '../../db/prisma';
+import {
+  InvalidTransitionError,
+  NotFoundError,
+  PaymentProviderError,
+  ValidationError,
+} from '../../errors';
+import { GatewayError, type PaymentGateway } from '../../gateway/types';
+import { logger } from '../../logger';
+import { requireAuth } from '../../middlewares/require-auth';
+import type { WebhookEventPayload } from './router';
+import { sign } from './signature';
 
 // Simulador de pagamento (tarefa #3): POST /api/orders/:id/simular-pagamento.
 // Fica na pasta de webhooks, mas é montado em /api/orders ao lado do router de pedidos,
 // para que pedidos (#2) e webhook (#3) não editem o mesmo arquivo.
+
+export interface WebhookDeliveryResult {
+  status: number;
+}
+
+// Envia o webhook assinado; isolado para que os testes troquem por uma chamada sem rede
+export type DeliverWebhook = (
+  url: string,
+  body: string,
+  signature: string,
+) => Promise<WebhookDeliveryResult>;
+
+const DELIVERY_TIMEOUT_MS = 5000;
+
+export const defaultDeliverWebhook: DeliverWebhook = async (url, body, signature) => {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Signature': signature },
+    body,
+    signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+  });
+  return { status: res.status };
+};
+
+// Ponto de injeção: app.locals.deliverWebhook (testes) ou o fetch padrão
+function getDeliverWebhook(app: Application): DeliverWebhook {
+  const injected = app.locals.deliverWebhook as DeliverWebhook | undefined;
+  return injected ?? defaultDeliverWebhook;
+}
+
+const paramsSchema = z.object({ id: z.string().uuid('id deve ser um UUID') });
+const bodySchema = z.object({ resultado: z.enum(['aprovado', 'recusado']) });
+
+const orderInclude = {
+  product: { select: { slug: true, title: true } },
+  events: {
+    select: { from: true, to: true, source: true, createdAt: true },
+    orderBy: { createdAt: 'asc' },
+  },
+} as const;
+
+const SIMULATION_TX_TIMEOUT_MS = 20000;
+
+type Resultado = 'aprovado' | 'recusado';
+
+// 1) Faz o papel do banco: aprova ou recusa o pagamento no gateway
+async function callGateway(
+  gateway: PaymentGateway,
+  resultado: Resultado,
+  orderId: string,
+  paymentId: string,
+): Promise<void> {
+  try {
+    if (resultado === 'aprovado') {
+      await gateway.approvePayment(paymentId);
+    } else {
+      await gateway.declinePayment(paymentId);
+    }
+  } catch (err) {
+    if (err instanceof GatewayError) {
+      logger.error('Falha no gateway ao simular pagamento', {
+        orderId,
+        errorType: err.name,
+      });
+      throw new PaymentProviderError();
+    }
+    throw err;
+  }
+}
+
+// 2) Faz o papel do gateway: monta o evento, assina e envia para o nosso webhook
+async function sendWebhook(
+  app: Application,
+  env: Env,
+  resultado: Resultado,
+  orderId: string,
+  paymentId: string,
+): Promise<void> {
+  const event: WebhookEventPayload = {
+    event_id: `evt_${randomUUID()}`,
+    type: resultado === 'aprovado' ? 'payment.approved' : 'payment.declined',
+    payment_id: paymentId,
+    occurred_at: new Date().toISOString(),
+  };
+  const body = JSON.stringify(event);
+  const signature = sign(body, env.WEBHOOK_SECRET);
+  const url = `${env.APP_URL.replace(/\/+$/, '')}/webhooks/juntosefaz`;
+
+  let delivery: WebhookDeliveryResult;
+  try {
+    delivery = await getDeliverWebhook(app)(url, body, signature);
+  } catch (err) {
+    logger.error('Falha ao entregar o webhook simulado', {
+      orderId,
+      eventId: event.event_id,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw new PaymentProviderError();
+  }
+  if (delivery.status < 200 || delivery.status >= 300) {
+    logger.error('Webhook simulado recusado pelo receptor', {
+      orderId,
+      eventId: event.event_id,
+      status: delivery.status,
+    });
+    throw new PaymentProviderError();
+  }
+}
+
 export const simulationRouter = Router();
+
+simulationRouter.post('/:id/simular-pagamento', requireAuth, async (req, res) => {
+  const env = req.app.locals.env as Env;
+  const gateway = req.app.locals.gateway as PaymentGateway;
+  const db = (req.app.locals.prisma as PrismaClient | undefined) ?? defaultPrisma;
+  const userId = req.session.userId as string;
+
+  const params = paramsSchema.safeParse(req.params);
+  if (!params.success) {
+    throw new ValidationError('Pedido inválido', [
+      { field: 'id', message: 'id deve ser um UUID' },
+    ]);
+  }
+  const { resultado } = bodySchema.parse(req.body ?? {});
+
+  // Pedido de outro usuário responde 404, igual a inexistente (não revela que existe)
+  const owned = await db.order.findFirst({
+    where: { id: params.data.id, userId },
+    select: { id: true },
+  });
+  if (!owned) {
+    throw new NotFoundError('Pedido não encontrado');
+  }
+
+  const expectedStatus = resultado === 'aprovado' ? 'approved' : 'declined';
+
+  // Serializa as ações sobre o mesmo pedido (simular aprovar/recusar, estorno da #2) com
+  // advisory lock: sem ele, duas simulações simultâneas passam juntas na checagem "pending".
+  // A trava vale até o fim da transação e cobre reler → checar → gateway → webhook.
+  // O handler do webhook NÃO pega esta trava (ele roda por outra conexão e travaria
+  // esperando o simulador, que espera o webhook).
+  await db.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'order-action:' + owned.id}))`;
+
+      const order = await tx.order.findUniqueOrThrow({
+        where: { id: owned.id },
+        select: { id: true, status: true, gatewayPaymentId: true },
+      });
+      if (order.status !== 'pending') {
+        throw new InvalidTransitionError('O pedido não está aguardando pagamento');
+      }
+      if (!order.gatewayPaymentId) {
+        throw new InvalidTransitionError('O pedido não tem pagamento no gateway');
+      }
+
+      await callGateway(gateway, resultado, order.id, order.gatewayPaymentId);
+      await sendWebhook(req.app, env, resultado, order.id, order.gatewayPaymentId);
+
+      // O webhook já foi processado (em outra conexão); confere se ele aplicou o esperado
+      const after = await tx.order.findUniqueOrThrow({
+        where: { id: order.id },
+        select: { status: true },
+      });
+      if (after.status !== expectedStatus) {
+        logger.warn('Webhook simulado não aplicou o status esperado', {
+          orderId: order.id,
+          expected: expectedStatus,
+          actual: after.status,
+        });
+        throw new InvalidTransitionError('O status do pedido mudou durante a simulação');
+      }
+    },
+    { timeout: SIMULATION_TX_TIMEOUT_MS },
+  );
+
+  // 3) Devolve o pedido já com o status que o webhook aplicou
+  const updated = await db.order.findUniqueOrThrow({
+    where: { id: owned.id },
+    include: orderInclude,
+  });
+
+  res.status(202).json({
+    order: {
+      id: updated.id,
+      status: updated.status,
+      amountCents: updated.amountCents,
+      pixCode: updated.pixCode,
+      product: updated.product,
+      createdAt: updated.createdAt,
+      updatedAt: updated.updatedAt,
+      history: updated.events,
+    },
+  });
+});
