@@ -98,8 +98,8 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | ------ | ---------------------------------------------------------------------------------------------------- | ------- |
 | PED-01 | Usuário logado compra um produto: responde 201, status "aguardando", com código Pix e o preço do produto | integr. |
 | PED-02 | Mandar um preço no corpo da compra é ignorado: vale o preço do banco                                 | integr. |
-| PED-03 | Comprar produto que não existe responde 404                                                          | integr. |
-| PED-04 | Compra sem `productSlug` responde 400                                                                | integr. |
+| PED-03 | Comprar produto que não existe ou está desativado responde 404                                       | integr. |
+| PED-04 | Compra sem `productSlug`, ou com `productSlug` que não é texto, responde 400                         | integr. |
 | PED-05 | Compra sem login responde 401                                                                        | integr. |
 | PED-06 | Se o gateway estiver fora do ar, responde 502, o pedido fica gravado como "falhou" e a mensagem é amigável | integr. |
 | PED-07 | Se o gateway recusar a credencial, responde 502 sem mostrar o token                                  | integr. |
@@ -115,6 +115,15 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | PED-17 | Depois do estorno, o download é bloqueado (403)                                                      | integr. |
 | PED-18 | Um id de pedido malformado responde 400                                                              | integr. |
 | PED-19 | Cada mudança de status aparece no histórico com data e origem (api, webhook ou gateway)              | integr. |
+| PED-20 | Ver, estornar e baixar sem login respondem 401                                                       | integr. |
+| PED-21 | Estornar o pedido de outro usuário responde 404 e não chama o gateway                                | integr. |
+| PED-22 | Se o gateway falhar no estorno, responde 502 e o pedido continua "pago"                              | integr. |
+| PED-23 | Baixar pedido recusado, que falhou ou expirado responde 403                                          | integr. |
+| PED-24 | Estornar de novo um pedido já estornado responde 409                                                 | integr. |
+| PED-25 | O download nunca sai da pasta `storage/`, mesmo que o nome do arquivo tenha `../`                    | integr. |
+| PED-26 | Dois estornos ao mesmo tempo chamam o estorno do gateway uma vez só                                  | integr. |
+| PED-27 | Se o Pix foi criado mas o banco falhou ao salvar, o pedido não vira "falhou" e o erro fica no log com o id do pagamento | integr. |
+| PED-28 | Mais de 20 compras por minuto do mesmo usuário respondem 429                                         | integr. |
 
 ## WH — Webhook e simulador de pagamento (tarefa #3)
 
