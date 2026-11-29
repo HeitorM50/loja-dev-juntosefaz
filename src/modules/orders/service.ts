@@ -144,10 +144,28 @@ export async function refundUserOrder(
   db: PrismaClient,
   gateway: PaymentGateway,
 ): Promise<SerializedOrder> {
-  // Advisory lock por pedido (mesma chave do simulador) impede estornos concorrentes no gateway
+  // Advisory lock por pedido (mesma chave do simulador) impede estornos concorrentes no gateway.
+  // Usa a versão "try": quem não pega a trava responde 409 na hora, em vez de ficar na fila
+  // segurando uma conexão do pool. Esperar na fila esgotava o pool (o vencedor precisa de uma
+  // segunda conexão para gravar o status) e quebrava em máquinas com poucas CPUs, como o CI.
   return db.$transaction(
     async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'order-action:' + orderId}))`;
+      const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock(hashtext(${'order-action:' + orderId})) AS locked`;
+
+      if (!locked) {
+        // Confere o dono antes do 409, para não revelar que o pedido de outro usuário existe
+        const own = await tx.order.findFirst({
+          where: { id: orderId, userId },
+          select: { id: true },
+        });
+        if (!own) {
+          throw new NotFoundError('Pedido não encontrado');
+        }
+        throw new InvalidTransitionError(
+          'Já existe uma operação em andamento para este pedido',
+        );
+      }
 
       const order = await tx.order.findFirst({
         where: { id: orderId, userId },

@@ -18,7 +18,7 @@ export function buildTestEnv(overrides: Partial<Env> = {}): Env {
   const databaseUrl =
     process.env.DATABASE_URL_TEST ??
     process.env.DATABASE_URL ??
-    `postgresql://loja:loja@localhost:${dbTestPort}/loja_test`;
+    `postgresql://loja:loja@localhost:${dbTestPort}/loja_test?connection_limit=5`;
 
   return {
     DATABASE_URL: databaseUrl,

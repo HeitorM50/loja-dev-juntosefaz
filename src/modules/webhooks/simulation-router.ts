@@ -156,7 +156,13 @@ simulationRouter.post('/:id/simular-pagamento', requireAuth, async (req, res) =>
   // esperando o simulador, que espera o webhook).
   await db.$transaction(
     async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'order-action:' + owned.id}))`;
+      // Versão "try": quem não pega a trava responde 409 na hora, sem segurar conexão na fila
+      // (esperar esgotava o pool de conexões em máquinas pequenas, como o CI e a EC2)
+      const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock(hashtext(${'order-action:' + owned.id})) AS locked`;
+      if (!locked) {
+        throw new InvalidTransitionError('Já existe uma operação em andamento para este pedido');
+      }
 
       const order = await tx.order.findUniqueOrThrow({
         where: { id: owned.id },

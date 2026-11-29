@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config';
 const dbTestPort = process.env.DB_TEST_PORT ?? '5433';
 const databaseUrlTest =
   process.env.DATABASE_URL_TEST ??
-  `postgresql://loja:loja@localhost:${dbTestPort}/loja_test`;
+  `postgresql://loja:loja@localhost:${dbTestPort}/loja_test?connection_limit=5`;
 
 export default defineConfig({
   test: {
