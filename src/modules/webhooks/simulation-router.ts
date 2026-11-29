@@ -13,6 +13,7 @@ import {
 import { GatewayError, type PaymentGateway } from '../../gateway/types';
 import { logger } from '../../logger';
 import { requireAuth } from '../../middlewares/require-auth';
+import { serializeOrderWithHistory } from '../orders/serializer';
 import type { WebhookEventPayload } from './router';
 import { sign } from './signature';
 
@@ -52,13 +53,6 @@ function getDeliverWebhook(app: Application): DeliverWebhook {
 const paramsSchema = z.object({ id: z.string().uuid('id deve ser um UUID') });
 const bodySchema = z.object({ resultado: z.enum(['aprovado', 'recusado']) });
 
-const orderInclude = {
-  product: { select: { slug: true, title: true } },
-  events: {
-    select: { from: true, to: true, source: true, createdAt: true },
-    orderBy: { createdAt: 'asc' },
-  },
-} as const;
 
 const SIMULATION_TX_TIMEOUT_MS = 20000;
 
@@ -198,19 +192,12 @@ simulationRouter.post('/:id/simular-pagamento', requireAuth, async (req, res) =>
   // 3) Devolve o pedido já com o status que o webhook aplicou
   const updated = await db.order.findUniqueOrThrow({
     where: { id: owned.id },
-    include: orderInclude,
-  });
-
-  res.status(202).json({
-    order: {
-      id: updated.id,
-      status: updated.status,
-      amountCents: updated.amountCents,
-      pixCode: updated.pixCode,
-      product: updated.product,
-      createdAt: updated.createdAt,
-      updatedAt: updated.updatedAt,
-      history: updated.events,
+    // Mesmo include do módulo de pedidos: a resposta sai no formato único do contrato (D23)
+    include: {
+      product: { select: { slug: true, title: true } },
+      events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
     },
   });
+
+  res.status(202).json({ order: serializeOrderWithHistory(updated) });
 });
