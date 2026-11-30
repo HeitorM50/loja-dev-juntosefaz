@@ -21,5 +21,11 @@ rsync -az --delete -e "ssh -i $KEY" \
 echo "→ Construindo a imagem e subindo os containers no servidor"
 "${SSH[@]}" "$DEST" 'cd ~/loja-dev/deploy && test -f .env.prod && docker compose -f compose.prod.yml --env-file .env.prod up -d --build --wait'
 
+# O rsync troca o Caddyfile por um arquivo novo, e um container que monta um arquivo
+# avulso continua vendo o antigo. Recriar o Caddy aplica a configuração nova
+# (o certificado fica no volume caddy_data e não é emitido de novo).
+echo "→ Aplicando o Caddyfile"
+"${SSH[@]}" "$DEST" 'cd ~/loja-dev/deploy && docker compose -f compose.prod.yml --env-file .env.prod up -d --force-recreate --no-deps --wait caddy'
+
 echo "→ Conferindo a saúde"
 "${SSH[@]}" "$DEST" 'cd ~/loja-dev/deploy && docker compose -f compose.prod.yml --env-file .env.prod ps'
