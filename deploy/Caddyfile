@@ -2,6 +2,6 @@
 # (Let's Encrypt) sozinho e repassa as requisições para o app.
 # SITE_ADDRESS vem do .env.prod (ex.: 15-229-165-61.sslip.io).
 {$SITE_ADDRESS} {
-	encode gzip
+	encode zstd gzip
 	reverse_proxy app:3000
 }
