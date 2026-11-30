@@ -5,6 +5,7 @@ import {
   DEFAULT_RETRY_DELAYS_MS,
   JuntosSeFazGateway,
 } from '../../src/gateway/juntosefaz';
+import { FakeGateway } from '../../src/gateway/fake';
 import {
   GatewayAuthError,
   GatewayIntegrationError,
@@ -1056,5 +1057,72 @@ describe('GW — Cliente do gateway Juntos Se Faz', () => {
       await expect(call).rejects.toThrowError(GatewayUnavailableError);
       expect(warnCalls).toHaveLength(0);
     }
+  });
+
+  it('GW-15 — Criar Pix envia o nome e o e-mail do pagador para a Juntos Se Faz', async () => {
+    const mock = await startMockGateway((_req, res) => {
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          id: 'pay_gw15',
+          status: 'pending',
+          pix_code: '00020126pix_gw15',
+        }),
+      );
+    });
+    closers.push(mock.close);
+
+    const gw = new JuntosSeFazGateway({
+      baseUrl: mock.baseUrl,
+      token: 'token-gw15',
+    });
+
+    await gw.createPixPayment({
+      amountCents: 3990,
+      reference: 'order-gw15',
+      description: 'Guia Git para iniciantes',
+      payer: {
+        name: 'Maria Silva',
+        email: 'maria@exemplo.com',
+      },
+    });
+
+    expect(mock.requests).toHaveLength(1);
+    const req = mock.requests[0];
+    expect(req.method).toBe('POST');
+    expect(req.url).toBe('/payments');
+
+    const payload = JSON.parse(req.body) as Record<string, unknown>;
+    expect(payload).toMatchObject({
+      amount: 39.9,
+      currency: 'BRL',
+      method: 'pix',
+      reference: 'order-gw15',
+      description: 'Guia Git para iniciantes',
+      name: 'Maria Silva',
+      email: 'maria@exemplo.com',
+    });
+
+    // FakeGateway também registra os dados do pagador na chamada
+    const fake = new FakeGateway();
+    await fake.createPixPayment({
+      amountCents: 3990,
+      reference: 'order-gw15',
+      payer: {
+        name: 'Maria Silva',
+        email: 'maria@exemplo.com',
+      },
+    });
+
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0]).toEqual({
+      method: 'createPixPayment',
+      args: expect.objectContaining({
+        payer: {
+          name: 'Maria Silva',
+          email: 'maria@exemplo.com',
+        },
+      }),
+    });
   });
 });

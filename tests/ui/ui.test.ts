@@ -622,4 +622,87 @@ describe('UI — Telas', () => {
     expect(match![0]).toContain('Cancelado');
     expect(match![0]).toContain('badge--cancelled');
   });
+
+  it('UI-24 — A página do produto tem o formulário de checkout com rótulo em cada campo, validação no navegador e o erro ao lado do campo', async () => {
+    const user = await criarUsuario({
+      name: 'Maria Pagadora',
+      email: 'maria.pagadora@lojadev.dev',
+    });
+    const product = await criarProduto({
+      slug: 'guia-git-iniciantes',
+      title: 'Guia de Git para iniciantes',
+      priceCents: 2990,
+      active: true,
+    });
+
+    const { app } = createTestApp();
+
+    // Visitante continua vendo "Entrar para comprar" e não vê o formulário de checkout
+    const visitorRes = await request(app).get(`/produtos/${product.slug}`);
+    expect(visitorRes.status).toBe(200);
+    expect(visitorRes.text).toContain('Entrar para comprar');
+    expect(visitorRes.text).toContain(
+      `href="/entrar?voltar=/produtos/${product.slug}"`,
+    );
+    expect(visitorRes.text).not.toContain('data-checkout-form');
+
+    // Usuário logado vê o formulário de checkout com rótulos, pré-preenchimento, validação nativa e áreas de erro
+    const agent = request.agent(app);
+    await loginComo(agent, user);
+    const authRes = await agent.get(`/produtos/${product.slug}`);
+    expect(authRes.status).toBe(200);
+
+    const html = authRes.text;
+
+    // Formulário sem novalidate (validação no navegador ativa) e sem script inline (CSP)
+    const formMatch = html.match(/<form\b[^>]*data-checkout-form[^>]*>/i);
+    expect(formMatch).not.toBeNull();
+    expect(formMatch![0]).not.toMatch(/\bnovalidate\b/i);
+    expect(html).toContain('src="/js/product.js"');
+    const inlineScripts = html.match(/<script\b(?![^>]*\bsrc=)[^>]*>/gi) ?? [];
+    expect(inlineScripts).toHaveLength(0);
+
+    // Campo nome do pagador: <label for="payer-name">, required, minlength=2, maxlength=80, pré-preenchido e erro ao lado
+    expect(html).toMatch(/<label\b[^>]*\bfor="payer-name"[^>]*>/i);
+    const nameInputMatch = html.match(/<input\b[^>]*\bid="payer-name"[^>]*>/i);
+    expect(nameInputMatch).not.toBeNull();
+    expect(nameInputMatch![0]).toMatch(/\brequired\b/i);
+    expect(nameInputMatch![0]).toMatch(/\bminlength="2"/i);
+    expect(nameInputMatch![0]).toMatch(/\bmaxlength="80"/i);
+    expect(nameInputMatch![0]).toContain('value="Maria Pagadora"');
+    expect(html).toContain('data-field-error="payer.name"');
+
+    // Campo e-mail do pagador: <label for="payer-email">, type=email, required, pré-preenchido e erro ao lado
+    expect(html).toMatch(/<label\b[^>]*\bfor="payer-email"[^>]*>/i);
+    const emailInputMatch = html.match(/<input\b[^>]*\bid="payer-email"[^>]*>/i);
+    expect(emailInputMatch).not.toBeNull();
+    expect(emailInputMatch![0]).toMatch(/\btype="email"/i);
+    expect(emailInputMatch![0]).toMatch(/\brequired\b/i);
+    expect(emailInputMatch![0]).toContain('value="maria.pagadora@lojadev.dev"');
+    expect(html).toContain('data-field-error="payer.email"');
+
+    // Checkbox de aceite dos termos: <label for="accept-terms">, type=checkbox, required, link /termos e erro ao lado
+    expect(html).toMatch(/<label\b[^>]*\bfor="accept-terms"[^>]*>/i);
+    const termsInputMatch = html.match(/<input\b[^>]*\bid="accept-terms"[^>]*>/i);
+    expect(termsInputMatch).not.toBeNull();
+    expect(termsInputMatch![0]).toMatch(/\btype="checkbox"/i);
+    expect(termsInputMatch![0]).toMatch(/\brequired\b/i);
+    expect(html).toContain('href="/termos"');
+    expect(html).toMatch(/Li e aceito os/i);
+    expect(html).toContain('data-field-error="acceptTerms"');
+
+    // Botão de envio "Gerar Pix" e área de aviso geral role="alert"
+    expect(html).toMatch(/<button\b[^>]*\btype="submit"[^>]*>[\s\S]*?gerar pix[\s\S]*?<\/button>/i);
+    expect(html).toContain('role="alert"');
+
+    // Página /termos acessível e com os tópicos da loja de demonstração
+    const termosRes = await request(app).get('/termos');
+    expect(termosRes.status).toBe(200);
+    expect(termosRes.headers['content-type']).toMatch(/text\/html/);
+    expect(termosRes.text).toContain('role="alert"');
+    expect(termosRes.text).toMatch(/demonstração/i);
+    expect(termosRes.text).toMatch(/staging/i);
+    expect(termosRes.text).toMatch(/estorno/i);
+    expect(termosRes.text).toMatch(/cancelamento/i);
+  });
 });

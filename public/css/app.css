@@ -2156,3 +2156,119 @@ code {
   font-weight: 600;
   color: var(--danger);
 }
+
+/* Formulário de checkout e página de termos */
+.checkout-form {
+  margin-top: var(--s-2);
+}
+
+.checkout-terms__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.checkout-terms__input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex: none;
+  accent-color: var(--orange);
+  cursor: pointer;
+}
+
+.checkout-terms__input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.checkout-terms__input[aria-invalid='true'] {
+  outline: 2px solid var(--danger);
+  outline-offset: 1px;
+}
+
+.checkout-terms__label {
+  font-size: var(--fs-13);
+  line-height: 1.45;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.checkout-terms__label a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.terms-panel {
+  max-width: 760px;
+  margin-inline: auto;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-3);
+  box-shadow: 6px 6px 0 var(--shadow-soft);
+  overflow: hidden;
+}
+
+.terms-panel__head {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.terms-panel__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+}
+
+.terms-panel__title {
+  font: 700 var(--fs-28) / 1.1 var(--font-display);
+  font-stretch: 85%;
+  text-transform: lowercase;
+}
+
+.terms-panel__lead {
+  font-size: var(--fs-15);
+  color: var(--ink-2);
+}
+
+.terms-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.terms-list__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: start;
+  padding: var(--s-4) var(--s-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.terms-list__num {
+  padding-top: 3px;
+}
+
+.terms-list__heading {
+  font: 700 var(--fs-15) / 1.3 var(--font-display);
+  font-stretch: 90%;
+  text-transform: lowercase;
+  margin-bottom: var(--s-1);
+}
+
+.terms-list__text {
+  font-size: var(--fs-13);
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.terms-panel__foot {
+  padding: var(--s-4) var(--s-5);
+}

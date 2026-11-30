@@ -12,11 +12,17 @@ export interface SerializedOrderHistoryItem {
   createdAt: Date;
 }
 
+export interface SerializedOrderPayer {
+  name: string;
+  email: string;
+}
+
 export interface SerializedOrder {
   id: string;
   status: Order['status'];
   amountCents: number;
   pixCode: string | null;
+  payer: SerializedOrderPayer | null;
   product: SerializedOrderProduct;
   createdAt: Date;
   updatedAt: Date;
@@ -38,6 +44,13 @@ export function serializeOrder(order: OrderWithProduct): SerializedOrder {
     status: order.status,
     amountCents: order.amountCents,
     pixCode: order.pixCode,
+    payer:
+      order.payerName !== null && order.payerEmail !== null
+        ? {
+            name: order.payerName,
+            email: order.payerEmail,
+          }
+        : null,
     product: {
       slug: order.product.slug,
       title: order.product.title,

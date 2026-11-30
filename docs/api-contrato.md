@@ -84,7 +84,7 @@ aparece na API.
 
 | Método | Rota                                | Corpo                                   | Sucesso                                    | Erros                    |
 | ------ | ----------------------------------- | --------------------------------------- | ------------------------------------------ | ------------------------ |
-| POST   | `/api/orders`                       | `{ productSlug }`                       | `201 { order }` (status `pending`, `pixCode`) | 400, 401, 404, 429, 502 |
+| POST   | `/api/orders`                       | `{ productSlug, payer: { name, email }, acceptTerms: true }` | `201 { order }` (status `pending`, `pixCode`, `payer`) | 400, 401, 404, 429, 502 |
 | GET    | `/api/orders`                       | —                                       | `200 { orders: Order[] }` (mais novo antes) | 401                    |
 | GET    | `/api/orders/:id`                   | —                                       | `200 { order }` com `history`              | 400, 401, 404            |
 | POST   | `/api/orders/:id/refund`            | —                                       | `200 { order }` (status `refunded`)        | 400, 401, 404, 409, 502  |
@@ -92,9 +92,10 @@ aparece na API.
 | POST   | `/api/orders/:id/simular-pagamento` | `{ resultado: "aprovado" \| "recusado" }` | `202 { order }`                          | 400, 401, 404, 409, 502  |
 | GET    | `/api/orders/:id/download`          | —                                       | `200` arquivo (`Content-Disposition: attachment`) | 400, 401, 403, 404 |
 
-`Order` = `{ id, status, amountCents, pixCode, product: { slug, title }, createdAt, updatedAt, history? }`
+`Order` = `{ id, status, amountCents, pixCode, payer: { name, email } | null, product: { slug, title }, createdAt, updatedAt, history? }`
 `history` = `[{ from, to, source: "api" | "webhook" | "gateway", createdAt }]`
 
+- `payer.name`: 2–80 caracteres após trim; `payer.email`: válido, até 254 caracteres, normalizado (trim + minúsculas); `acceptTerms`: literal `true` (faltando ou `false` → `400 VALIDATION_ERROR` com `details[].field` em `payer.name`, `payer.email`, `acceptTerms`). Pedidos antigos sem pagador retornam `payer: null`.
 - O preço vem **sempre do banco**. Qualquer `amount`/`price` no corpo é ignorado.
 - Se o gateway falhar na criação, o pedido fica gravado como `failed` e a resposta é `502`.
 

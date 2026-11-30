@@ -71,6 +71,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | GW-12 | Criar Pix tenta de novo (até 2 novas tentativas, esperando 300 ms e depois 900 ms) só quando é certo que o gateway não processou: falha de conexão ou de DNS antes do envio, ou 429 (respeitando o `Retry-After`, em segundos ou em data, com teto de 2 s); a nova tentativa usa a mesma referência do pedido | unid. |
 | GW-13 | Qualquer resposta 5xx (inclusive 503), timeout ou conexão cortada no meio: criar Pix não tenta de novo, porque o pagamento pode ter sido criado (evita cobrança duplicada) | unid. |
 | GW-14 | Estorno, aprovação, recusa e cancelamento num pagamento existente nunca são repetidos automaticamente | unid. |
+| GW-15 | Criar Pix envia o nome e o e-mail do pagador para a Juntos Se Faz | unid. |
 
 ## PROD — Catálogo de produtos (tarefa #1)
 
@@ -149,6 +150,8 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | PED-30 | Cancelar pedido que não está aguardando responde 409, e o de outro usuário responde 404 (sem chamar o gateway) | integr. |
 | PED-31 | Se o gateway falhar ao cancelar, responde 502 e o pedido continua aguardando                         | integr. |
 | PED-32 | Cancelar e simular pagamento ao mesmo tempo no mesmo pedido: só um vale, e o outro responde 409      | integr. |
+| PED-33 | A compra exige nome do pagador, e-mail válido e o aceite dos termos; faltando algum, responde 400 dizendo qual campo | integr. |
+| PED-34 | O nome e o e-mail do pagador vão para o gateway e ficam guardados no pedido | integr. |
 
 ## WH — Webhook e simulador de pagamento (tarefa #3)
 
@@ -200,6 +203,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | UI-21 | O pedido aguardando mostra o botão "cancelar pedido"; o cancelado mostra o selo "Cancelado" e não mostra QR, simulador nem Baixar | integr. |
 | UI-22 | Datas e horários aparecem no horário de Brasília, mesmo com o servidor em outro fuso | unid.   |
 | UI-23 | Toda página aplica o tema salvo antes de desenhar (script `/js/theme.js` no `<head>`, antes do CSS) e o topo tem o botão de tema que alterna automático, claro e escuro | integr. |
+| UI-24 | A página do produto tem o formulário de checkout com rótulo em cada campo, validação no navegador e o erro ao lado do campo | integr. |
 
 ## E2E — Ponta a ponta no navegador (tarefa #10)
 

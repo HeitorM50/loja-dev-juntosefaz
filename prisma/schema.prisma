@@ -58,6 +58,8 @@ model Order {
   status           OrderStatus @default(pending)
   gatewayPaymentId String?     @unique @map("gateway_payment_id")
   pixCode          String?     @map("pix_code")
+  payerName        String?     @map("payer_name")
+  payerEmail       String?     @map("payer_email")
   createdAt        DateTime    @default(now()) @map("created_at")
   updatedAt        DateTime    @updatedAt @map("updated_at")
 

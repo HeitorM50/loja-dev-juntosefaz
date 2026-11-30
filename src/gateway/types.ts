@@ -1,7 +1,13 @@
+export interface CreatePixPaymentPayer {
+  name: string;
+  email: string;
+}
+
 export interface CreatePixPaymentInput {
   amountCents: number;
   reference: string;
   description?: string;
+  payer?: CreatePixPaymentPayer;
 }
 
 export interface PixPaymentResult {
