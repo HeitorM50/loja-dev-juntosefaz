@@ -39,9 +39,15 @@
   --line: #cfcfca; /* divisórias */
   --line-strong: #84847e; /* bordas de controle (3:1+) */
 
-  /* cor · ação (só preenchimento; texto sobre ele é sempre tinta) */
+  /* cor · ação (só preenchimento; texto sobre ele é sempre --on-orange) */
   --orange: #ff5a1f;
   --orange-hover: #ec4b12;
+  --on-orange: #121212; /* texto e borda sobre laranja: preto nos dois temas */
+
+  /* sombras duras e logo (mudam no tema escuro) */
+  --shadow-ink: #121212;
+  --logo-plate: #121212;
+  --logo-cursor: #ffffff;
 
   /* cor · status */
   --ok: #1f6b3a;
@@ -95,6 +101,62 @@
 
   --container: 1120px;
   color-scheme: light;
+}
+
+/* Tema escuro ("contratipo"): segue o sistema, a menos que o visitante tenha
+   escolhido "claro" no botão; e vale sempre que escolher "escuro" (data-theme). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #161615; /* grafite */
+    --surface: #1e1e1c;
+    --plate: #262624;
+    --ink: #ecebe6;
+    --ink-2: #c4c3bc;
+    --muted: #9a9993; /* 5.8:1 no módulo */
+    --line: #34342f;
+    --line-strong: #74746e; /* 3.6:1 — bordas de controle */
+    --orange-hover: #ff7340;
+    --ok: #7ad19a;
+    --ok-bg: #16301f;
+    --warn: #f4b860;
+    --warn-bg: #33250f;
+    --danger: #ff8a7e;
+    --danger-bg: #3a1714;
+    --info: #8fb8f0;
+    --info-bg: #15253a;
+    --neutral-bg: #2c2c29;
+    --shadow-ink: #000000;
+    --shadow-hard: 6px 6px 0 rgba(0, 0, 0, 0.5);
+    --logo-plate: #ecebe6;
+    --logo-cursor: #121212;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #161615; /* grafite */
+  --surface: #1e1e1c;
+  --plate: #262624;
+  --ink: #ecebe6;
+  --ink-2: #c4c3bc;
+  --muted: #9a9993; /* 5.8:1 no módulo */
+  --line: #34342f;
+  --line-strong: #74746e; /* 3.6:1 — bordas de controle */
+  --orange-hover: #ff7340;
+  --ok: #7ad19a;
+  --ok-bg: #16301f;
+  --warn: #f4b860;
+  --warn-bg: #33250f;
+  --danger: #ff8a7e;
+  --danger-bg: #3a1714;
+  --info: #8fb8f0;
+  --info-bg: #15253a;
+  --neutral-bg: #2c2c29;
+  --shadow-ink: #000000;
+  --shadow-hard: 6px 6px 0 rgba(0, 0, 0, 0.5);
+  --logo-plate: #ecebe6;
+  --logo-cursor: #121212;
+  color-scheme: dark;
 }
 
 /* ============================================================
@@ -331,8 +393,51 @@ code {
   flex: none;
 }
 
+.brand-mark__plate {
+  fill: var(--logo-plate);
+}
+
+.brand-mark__arrow {
+  fill: var(--orange);
+}
+
 .brand-mark__cursor {
+  fill: var(--logo-cursor);
   animation: blink 1.1s steps(2, jump-none) infinite;
+}
+
+/* Botão de tema: alterna automático → claro → escuro (public/js/theme.js) */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font: 500 var(--fs-11) / 1 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition: border-color var(--t-fast) var(--ease-out);
+}
+
+.theme-toggle:hover {
+  border-color: var(--ink);
+}
+
+.theme-toggle__icon {
+  width: 14px;
+  height: 14px;
+  display: none;
+}
+
+.theme-toggle[data-mode='auto'] .theme-toggle__icon--auto,
+.theme-toggle[data-mode='claro'] .theme-toggle__icon--claro,
+.theme-toggle[data-mode='escuro'] .theme-toggle__icon--escuro {
+  display: block;
 }
 
 .brand:hover .brand-mark__cursor {
@@ -478,9 +583,9 @@ code {
 
 .btn-primary {
   background: var(--orange);
-  color: var(--ink);
-  border-color: var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
+  color: var(--on-orange);
+  border-color: var(--on-orange);
+  box-shadow: 3px 3px 0 var(--shadow-ink);
 }
 
 .btn-primary:hover {
@@ -489,7 +594,7 @@ code {
 
 .btn-primary:active {
   transform: translate(3px, 3px);
-  box-shadow: 0 0 0 var(--ink);
+  box-shadow: 0 0 0 var(--shadow-ink);
 }
 
 .btn-secondary {
@@ -764,7 +869,7 @@ code {
 .product-card:hover .product-image {
   border-color: var(--ink);
   transform: translate(-3px, -3px);
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--shadow-ink);
 }
 
 .hero__object .product-image,
@@ -883,6 +988,8 @@ code {
 
 .hero__foot .code {
   color: var(--ink);
+  background: var(--surface);
+  padding: 2px 6px;
 }
 
 .hero__serial {
@@ -1034,7 +1141,7 @@ code {
 .product-card:hover .module {
   border-color: var(--ink);
   transform: translate(-3px, -3px);
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--shadow-ink);
 }
 
 .product-card:hover .module__knob {
@@ -1293,7 +1400,7 @@ code {
   background: var(--surface);
   border: 1px solid var(--ink);
   border-radius: var(--r-2);
-  box-shadow: 8px 8px 0 var(--ink);
+  box-shadow: 8px 8px 0 var(--shadow-ink);
   overflow: hidden;
 }
 
@@ -1303,7 +1410,17 @@ code {
   align-items: center;
   padding: 10px var(--s-4);
   background: var(--orange);
-  border-bottom: 1px solid var(--ink);
+  border-bottom: 1px solid var(--on-orange);
+  color: var(--on-orange);
+}
+
+.auth-card__bar .code--ink {
+  color: var(--on-orange);
+}
+
+.auth-card__bar .sq2::before,
+.auth-card__bar .sq2::after {
+  background: var(--on-orange);
 }
 
 .auth-card__body {
@@ -1557,8 +1674,8 @@ code {
 [data-order-status='pending'] .steps [data-step='pagamento'],
 [data-order-status='approved'] .steps [data-step='download'] {
   background: var(--orange);
-  border-color: var(--ink);
-  color: var(--ink);
+  border-color: var(--on-orange);
+  color: var(--on-orange);
   position: relative;
 }
 

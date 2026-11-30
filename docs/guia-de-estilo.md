@@ -56,6 +56,44 @@ Regras:
 - Texto e ícones sobre laranja são sempre tinta.
 - Verde, âmbar, vermelho e azul são só para status e avisos, nunca decoração.
 
+### Tema escuro ("contratipo")
+
+O alumínio vira grafite e os módulos viram chapas escuras. O laranja **não
+muda** e o texto sobre ele é sempre `--on-orange` (#121212) nos dois temas.
+
+| Token           | Claro     | Escuro    | Contraste no escuro |
+| --------------- | --------- | --------- | ------------------- |
+| `--bg`          | `#e6e6e3` | `#161615` | —                   |
+| `--surface`     | `#f6f6f4` | `#1e1e1c` | —                   |
+| `--plate`       | `#ffffff` | `#262624` | —                   |
+| `--ink`         | `#121212` | `#ecebe6` | 14.0:1              |
+| `--ink-2`       | `#33332f` | `#c4c3bc` | 9.4:1               |
+| `--muted`       | `#5f5f5b` | `#9a9993` | 5.8:1               |
+| `--line`        | `#cfcfca` | `#34342f` | —                   |
+| `--line-strong` | `#84847e` | `#74746e` | 3.6:1 (borda)       |
+| `--ok`          | `#1f6b3a` | `#7ad19a` sobre `#16301f` | 7.7:1 |
+| `--warn`        | `#8a4b00` | `#f4b860` sobre `#33250f` | 8.4:1 |
+| `--danger`      | `#b3261e` | `#ff8a7e` sobre `#3a1714` | 7.0:1 |
+| `--info`        | `#1d4f8a` | `#8fb8f0` sobre `#15253a` | 7.6:1 |
+| `--shadow-ink`  | `#121212` | `#000000` | sombras duras       |
+| `--logo-plate`  | `#121212` | `#ecebe6` | placa da logo       |
+
+Regras:
+
+- **Como o tema é escolhido:** automático pelo sistema
+  (`prefers-color-scheme`) ou pelo botão do cabeçalho, que alterna
+  automático → claro → escuro e salva em `localStorage` (`ld-tema`). A escolha
+  vira `data-theme="light|dark"` no `<html>`.
+- **Sem piscar:** `public/js/theme.js` roda no `<head>`, sem `defer` e antes do
+  CSS (caso UI-21). É arquivo próprio porque o CSP bloqueia script inline. Sem
+  JS, o botão fica escondido e o tema segue só o sistema.
+- **Componentes só por token.** Texto ou borda sobre laranja usa
+  `--on-orange`; sombra dura usa `--shadow-ink`. Nunca `--ink` sobre laranja.
+- **Ilustrações não têm versão escura:** os SVGs não têm fundo embutido. O
+  card pinta o fundo, e os aparelhos brancos ficam sobre alumínio ou grafite.
+- Os tokens escuros aparecem duas vezes no CSS (no `@media` e em
+  `[data-theme='dark']`): ao mudar um valor, mude nos dois blocos.
+
 ## 02 · Tipografia
 
 | Papel           | Família                             | Peso      | Arquivo                      |
