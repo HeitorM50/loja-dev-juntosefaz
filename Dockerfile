@@ -28,6 +28,8 @@ COPY --from=builder --chown=node:node /app/package.json /app/package-lock.json .
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/dist ./dist
 COPY --from=builder --chown=node:node /app/prisma ./prisma
+# O seed (prisma/seed.ts, rodado com tsx na subida) importa estes dois arquivos
+COPY --chown=node:node src/config/demo.ts src/config/flags.ts ./src/config/
 COPY --chown=node:node src/views ./src/views
 COPY --chown=node:node public ./public
 COPY --chown=node:node storage ./storage

@@ -13,7 +13,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "casos": "tsx scripts/checa-casos.ts",
     "test:e2e": "playwright test",
-    "screenshots": "tsx scripts/screenshots.ts"
+    "screenshots": "tsx scripts/screenshots.ts",
+    "validar:gateway": "tsx scripts/validar-gateway.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
