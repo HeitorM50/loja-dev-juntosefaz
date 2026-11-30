@@ -1,4 +1,7 @@
+import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
+import { DEMO_EMAIL, DEMO_NAME, DEMO_PASSWORD } from '../src/config/demo';
+import { parseBooleanFlag } from '../src/config/flags';
 
 export const SEED_PRODUCTS = [
   {
@@ -72,10 +75,46 @@ export async function seedProducts(db: PrismaClient): Promise<void> {
   }
 }
 
+// Seed idempotente da conta de demonstração: cria ou corrige nome e senha quando ligado; desligado não cria nem apaga
+export async function seedDemoAccount(
+  db: PrismaClient,
+  enabled: boolean,
+): Promise<void> {
+  if (!enabled) return;
+
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  await db.user.upsert({
+    where: { email: DEMO_EMAIL },
+    update: {
+      name: DEMO_NAME,
+      passwordHash,
+    },
+    create: {
+      email: DEMO_EMAIL,
+      name: DEMO_NAME,
+      passwordHash,
+    },
+  });
+}
+
+export interface RunSeedOptions {
+  demoAccount?: boolean | string;
+}
+
+// Seed completo idempotente: cria produtos e, se ligado, a conta de demonstração sem apagar nada
+export async function runSeed(
+  db: PrismaClient,
+  options: RunSeedOptions = {},
+): Promise<void> {
+  const demoEnabled = parseBooleanFlag(options.demoAccount, 'DEMO_ACCOUNT');
+  await seedProducts(db);
+  await seedDemoAccount(db, demoEnabled);
+}
+
 async function main(): Promise<void> {
   const db = new PrismaClient();
   try {
-    await seedProducts(db);
+    await runSeed(db, { demoAccount: process.env.DEMO_ACCOUNT });
   } finally {
     await db.$disconnect();
   }

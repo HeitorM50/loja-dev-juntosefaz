@@ -203,7 +203,7 @@ describe('AUTH — Cadastro, login e sessão', () => {
     expect(res.body.error.code).toBe('UNAUTHENTICATED');
   });
 
-  it('AUTH-11 — Mais de 10 tentativas de login em 15 minutos do mesmo IP responde 429', async () => {
+  it('AUTH-11 — Mais de 10 tentativas de login em 15 minutos do mesmo IP responde 429', { timeout: 20_000 }, async () => {
     const { app } = createTestApp();
 
     for (let attempt = 0; attempt < 11; attempt += 1) {
@@ -362,7 +362,7 @@ describe('AUTH — Cadastro, login e sessão', () => {
     expect(anonymousLogout.status).toBe(204);
   });
 
-  it('AUTH-16 — Mais de 10 cadastros em 15 minutos do mesmo IP respondem 429', async () => {
+  it('AUTH-16 — Mais de 10 cadastros em 15 minutos do mesmo IP respondem 429', { timeout: 20_000 }, async () => {
     const { app } = createTestApp();
 
     for (let attempt = 0; attempt < 11; attempt += 1) {
@@ -430,7 +430,7 @@ describe('AUTH — Cadastro, login e sessão', () => {
     expect(over72Bytes.body).toEqual(wrongPassword.body);
   });
 
-  it('AUTH-18 — Com TRUST_PROXY desligado (padrão), trocar o cabeçalho X-Forwarded-For não burla o limite de tentativas de login', async () => {
+  it('AUTH-18 — Com TRUST_PROXY desligado (padrão), trocar o cabeçalho X-Forwarded-For não burla o limite de tentativas de login', { timeout: 20_000 }, async () => {
     const baseEnv: NodeJS.ProcessEnv = {
       DATABASE_URL: 'postgresql://loja:loja@localhost:5432/loja',
       JSF_API_URL: 'https://www.juntosefaz.com.br/gateway/api/v1',

@@ -1,5 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { Router, type NextFunction, type Request, type Response } from 'express';
+import { DEMO_EMAIL, DEMO_PASSWORD } from '../../config/demo';
+import type { Env } from '../../config/env';
 import {
   buscarPedidoDoUsuario,
   buscarProdutoPorSlug,
@@ -140,13 +142,17 @@ pagesRouter.get('/produtos/:slug', async (req, res, next) => {
   }
 });
 
-// Entrar (UI-03, UI-04)
+// Entrar (UI-03, UI-04, DEMO-02)
 pagesRouter.get('/entrar', (req, res, next) => {
   const voltar = sanitizarVoltar(req.query.voltar);
+  const env = req.app.locals.env as Env | undefined;
+  const demoAccount = env?.DEMO_ACCOUNT
+    ? { email: DEMO_EMAIL, password: DEMO_PASSWORD }
+    : null;
   renderPage(req, res, next, 'login', {
     title: 'Entrar — Loja Dev',
     scripts: ['/js/auth.js'],
-    data: { voltar },
+    data: { voltar, demoAccount },
   });
 });
 

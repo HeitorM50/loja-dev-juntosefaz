@@ -12,6 +12,7 @@ import {
 } from '../../errors';
 import { prisma as defaultPrisma } from '../../db/prisma';
 import { requireAuth } from '../../middlewares/require-auth';
+import { DEMO_EMAIL } from '../../config/demo';
 import type { Env } from '../../config/env';
 
 const registerSchema = z.object({
@@ -161,13 +162,19 @@ authRouter.post('/login', loginLimiter, async (req, res, next) => {
   try {
     const input = validate(loginSchema, req.body);
     const db = getDb(req);
-    const user = await db.user.findUnique({
-      where: { email: input.email },
-      select: {
-        ...publicUserSelect,
-        passwordHash: true,
-      },
-    });
+    const env = req.app.locals.env as Env | undefined;
+    // Conta demo desligada recusa login com o mesmo 401 e mesmo custo de bcrypt (DEMO-04)
+    const isDisabledDemoAccount =
+      input.email === DEMO_EMAIL && !env?.DEMO_ACCOUNT;
+    const user = isDisabledDemoAccount
+      ? null
+      : await db.user.findUnique({
+          where: { email: input.email },
+          select: {
+            ...publicUserSelect,
+            passwordHash: true,
+          },
+        });
 
     const passwordTooLong = Buffer.byteLength(input.password, 'utf8') > 72;
     const passwordMatches =
