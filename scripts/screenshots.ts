@@ -93,9 +93,16 @@ async function main(): Promise<void> {
     await page.goto(`/pedidos/${orderId}`);
     await shoot(page, 'pedido-estornado');
 
-    // "Meus pedidos" com status variados: estornado, pago e aguardando
+    // Um pedido cancelado antes de pagar
+    const canceladoId = await createOrder(page.request, EXTRA_SLUGS[1]);
+    const cancel = await page.request.post(`/api/orders/${canceladoId}/cancel`);
+    await expectStatus(cancel, 200);
+    await page.goto(`/pedidos/${canceladoId}`);
+    await shoot(page, 'pedido-cancelado');
+
+    // "Meus pedidos" com status variados: cancelado, estornado, pago e aguardando
     await approve(page.request, await createOrder(page.request, EXTRA_SLUGS[0]));
-    await createOrder(page.request, EXTRA_SLUGS[1]);
+    await createOrder(page.request, PRODUCT_SLUG);
     await page.goto('/pedidos');
     await shoot(page, 'meus-pedidos');
 

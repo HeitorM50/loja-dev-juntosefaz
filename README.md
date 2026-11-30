@@ -8,6 +8,8 @@ conta, compra, paga e o **download só é liberado quando o pagamento é aprovad
 
 **Aplicação no ar:** https://lojadev.duckdns.org
 **Documentação da API (Swagger):** https://lojadev.duckdns.org/api/docs/
+**Conta de demonstração:** `demo@lojadev.duckdns.org` · senha `demo-lojadev-2026` (ou o botão
+**entrar como demo** na tela de login)
 
 <p>
   <img src="docs/screenshots/catalogo-1280.png" alt="Catálogo da Loja Dev no computador" width="68%">
@@ -23,12 +25,15 @@ conta, compra, paga e o **download só é liberado quando o pagamento é aprovad
 - [Funcionalidades](#funcionalidades)
 - [Gateway escolhido: Juntos Se Faz](#gateway-escolhido-juntos-se-faz)
 - [Como a integração funciona](#como-a-integração-funciona)
+- [Validação do gateway no staging real](#validação-do-gateway-no-staging-real)
+- [Testar o webhook à mão](#testar-o-webhook-à-mão)
 - [Arquitetura](#arquitetura)
 - [Tecnologias](#tecnologias)
 - [Como executar localmente](#como-executar-localmente)
 - [Variáveis de ambiente](#variáveis-de-ambiente)
 - [API](#api)
 - [Testes e qualidade](#testes-e-qualidade)
+- [Telas](#telas)
 - [Segurança](#segurança)
 - [Deploy](#deploy)
 - [Principais decisões técnicas](#principais-decisões-técnicas)
@@ -60,10 +65,15 @@ pedidos, estorno e entrega do arquivo.
 - "Meus pedidos": histórico com o selo de status de cada compra e a linha do tempo de
   cada mudança (de onde veio: API, webhook ou gateway).
 - Estorno de um pedido pago, que bloqueia o download de novo.
+- **Cancelamento** de um pedido que ainda aguarda pagamento, com confirmação em dois cliques.
+- **Conta de demonstração** para testar sem se cadastrar.
+- Datas e horários sempre no horário de Brasília.
 
 **Por baixo**
 - API REST documentada em **OpenAPI/Swagger**.
 - **Webhook** assinado (HMAC-SHA256), com proteção contra eventos repetidos.
+- **Nova tentativa segura** no gateway: só repete quando é certo que a cobrança não foi
+  criada (nunca arrisca cobrança duplicada).
 - **Máquina de estados** do pagamento: transições proibidas são recusadas.
 - Mensagens de erro claras em todas as telas e respostas no mesmo formato em toda a API.
 - Interface responsiva (testada em 375 px e 1280 px) e acessível (rótulos, foco visível,
@@ -71,10 +81,11 @@ pedidos, estorno e entrega do arquivo.
 
 ### Roteiro rápido para testar no link público
 
-1. Abra https://lojadev.duckdns.org e clique em **cadastrar**.
-2. Escolha um produto → **comprar**. O pedido nasce como *Aguardando pagamento*.
+1. Abra https://lojadev.duckdns.org/entrar e clique em **entrar como demo** (ou cadastre-se).
+2. Escolha um produto → **comprar**. O pedido nasce como *Aguardando pagamento*, com o QR code.
 3. Clique em **simular pagamento aprovado**. Em até 5 s o selo vira *Pago*.
-4. Clique em **baixar**. Faça outra compra e teste **simular pagamento recusado**.
+4. Clique em **baixar**. Depois, teste **solicitar estorno**, uma compra com **simular
+   pagamento recusado** e uma com **cancelar pedido**.
 
 ## Gateway escolhido: Juntos Se Faz
 
@@ -83,7 +94,8 @@ pedidos, estorno e entrega do arquivo.
 
 - API REST com autenticação `Authorization: Bearer <token>`.
 - Base: `https://www.juntosefaz.com.br/gateway/api/v1`.
-- Recurso usado: `payments` (criação com `method: "pix"`, aprovação, recusa e estorno).
+- Recurso usado: `payments` (criação com `method: "pix"`, aprovação, recusa, estorno e
+  cancelamento).
 
 O reconhecimento completo da API está em
 [`docs/gateway-juntosefaz.md`](docs/gateway-juntosefaz.md).
@@ -108,12 +120,14 @@ Por isso:
        pending --> declined: recusado
        pending --> failed: falha no gateway
        pending --> expired: prazo vencido
+       pending --> cancelled: cancelado pelo cliente
        approved --> refunded: estorno
        approved --> [*]
        declined --> [*]
        failed --> [*]
        expired --> [*]
        refunded --> [*]
+       cancelled --> [*]
    ```
 
    Qualquer outra transição é recusada com `409 INVALID_TRANSITION`. Repetir o mesmo status
@@ -162,10 +176,22 @@ O cliente do gateway (`src/gateway/juntosefaz.ts`) desiste após **5 s** e separ
 
 | Resposta do gateway | Tipo interno | O cliente vê |
 | --- | --- | --- |
-| 401 | credencial inválida | `502 PAYMENT_PROVIDER_ERROR` com mensagem amigável |
-| 422 | erro de validação | idem |
-| 429, 5xx, timeout, sem rede | gateway indisponível | idem |
-| 400, 403, 404 | erro de integração (nosso, não adianta repetir) | idem |
+| Resposta do gateway | Tipo interno | Nova tentativa ao criar o Pix? | O cliente vê |
+| --- | --- | --- | --- |
+| Falha de conexão ou DNS **antes** do envio | gateway indisponível | **Sim**: o pedido nem saiu | só se todas falharem: `502` |
+| 429 (limite de requisições) | gateway indisponível | **Sim**: respeita o `Retry-After` (teto de 2 s) | idem |
+| 5xx (inclusive 503) | gateway indisponível | **Não**: pode ter criado o Pix | `502 PAYMENT_PROVIDER_ERROR` |
+| Timeout (5 s) ou conexão cortada no meio | gateway indisponível | **Não**: pode ter criado o Pix | idem |
+| 401 | credencial inválida | Não | idem |
+| 422 | erro de validação | Não | idem |
+| 400, 403, 404 | erro de integração (nosso) | Não | idem |
+
+**Por que não repetir depois de um timeout ou de um 5xx?** Num pagamento, a pior falha é a
+**cobrança duplicada**. Se a resposta se perdeu, o gateway pode ter criado o Pix, e uma
+segunda chamada criaria outro. Por isso a loja só repete quando é **certo** que nada foi
+processado (no máximo 2 vezes, esperando 300 ms e 900 ms), e a referência do pedido segue a
+mesma em toda tentativa. Aprovar, recusar, estornar e cancelar **nunca** se repetem
+sozinhos.
 
 Se o gateway falhar na criação, o pedido fica gravado como `failed`. O token **nunca**
 aparece em respostas nem em logs.
@@ -173,9 +199,66 @@ aparece em respostas nem em logs.
 ### Concorrência
 
 Dois cliques ao mesmo tempo em "estornar" fariam o gateway devolver o dinheiro duas vezes.
-Estorno e simulação usam uma **trava por pedido** no PostgreSQL
+Estorno, cancelamento e simulação usam uma **trava por pedido** no PostgreSQL
 (`pg_try_advisory_xact_lock`): só uma ação por pedido acontece de cada vez, e quem chega
 com a trava ocupada recebe `409` na hora, sem segurar conexão do banco esperando.
+
+## Validação do gateway no staging real
+
+Além dos testes com um gateway falso, o script `npm run validar:gateway` faz **chamadas reais**
+ao staging da Juntos Se Faz e gera [`docs/gateway-validacao.md`](docs/gateway-validacao.md).
+Última execução: **14 de 14 verificações aprovadas**, média de 231 ms.
+
+| Verificação no staging real | Resultado |
+| --- | --- |
+| `GET /health` | 200 ✓ |
+| Criar Pix (`POST /payments`) | 201 com `id` e `pix_code` ✓ |
+| Aprovar, recusar, estornar e cancelar | 200 com o status de cada ação ✓ |
+| `amount: 0` | 422 `invalid_amount` ✓ |
+| Token inválido | 401 ✓ |
+| Rota inexistente / JSON malformado | 404 / 400 ✓ |
+| Consultar um pagamento recém-aprovado | volta `pending` (**sem memória**) ✓ |
+| Estornar um pagamento recusado | 200 (**aceita qualquer transição**) ✓ |
+
+**Limitações do staging e como a loja contorna:**
+
+| Limitação | Como contornamos |
+| --- | --- |
+| Não guarda estado | O **PostgreSQL** é a fonte da verdade do status |
+| Aceita qualquer transição | **Máquina de estados própria**, com `409` para o que é proibido |
+| Pix não pagável | **Simulador de pagamento** |
+| Não envia webhooks | O simulador envia um **webhook assinado** para o receptor real |
+| Limite de 120 req/min | Nova tentativa **só** em 429 e em falha antes do envio |
+
+O teste `GW-09` e os testes E2E também falam com o staging real, inclusive no CI.
+
+## Testar o webhook à mão
+
+Para verificar o receptor sem a interface, com a loja rodando localmente (`.env` com o
+`WEBHOOK_SECRET`) e um pedido aguardando pagamento:
+
+```bash
+export WEBHOOK_SECRET=...            # o mesmo do .env
+ORDER_ID=...                         # o id do pedido, da URL /pedidos/<id>
+
+PAYMENT_ID=$(docker compose exec -T db psql -U loja -d loja -tAc \
+  "select gateway_payment_id from orders where id = '$ORDER_ID'")
+BODY=$(printf '{"event_id":"evt_manual_%s","type":"payment.approved","payment_id":"%s","occurred_at":"%s"}' \
+  "$(date +%s)" "$PAYMENT_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)")
+SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" | sed 's/^.* //')
+
+curl -i http://localhost:3000/webhooks/juntosefaz \
+  -H 'Content-Type: application/json' -H "X-Signature: sha256=$SIG" --data "$BODY"
+```
+
+| Envio | Resposta |
+| --- | --- |
+| O comando acima | `200 {"received":true}` e o pedido vira **Pago** |
+| O mesmo evento de novo | `200 {"received":true,"duplicate":true}`, sem mudar nada |
+| O corpo alterado com a assinatura antiga | `401 INVALID_SIGNATURE` |
+
+A assinatura é calculada sobre o **texto exato** do corpo, por isso o `printf '%s'` (sem
+quebra de linha no fim).
 
 ## Arquitetura
 
@@ -221,7 +304,8 @@ src/
 ├─ docs/               # Swagger UI
 └─ views/              # templates EJS
 prisma/                # schema, migrations e seed
-tests/                 # 124 testes automáticos (um por caso)
+tests/                 # 139 testes automáticos (um por caso)
+e2e/                   # 3 testes no navegador (Playwright)
 deploy/                # produção: compose, Caddy, script de deploy
 docs/                  # contrato, casos de teste, gateway, deploy, guia de estilo
 ```
@@ -268,6 +352,7 @@ docker compose up --build db app
 ```
 
 Abra http://localhost:3000. As migrations e os 5 produtos de exemplo são criados na subida.
+Com `DEMO_ACCOUNT=true` no `.env`, a conta de demonstração também é criada.
 
 ### 2b. Modo desenvolvimento (recarrega ao salvar)
 
@@ -284,9 +369,15 @@ npm run dev
 
 ```bash
 docker compose up -d db-test   # PostgreSQL de testes (porta 5433)
-npm test                       # 124 testes
+npm test                       # 139 testes
 npm run casos                  # confere se todo caso de teste tem um teste
 npm run lint
+
+# E2E no navegador (Playwright), com a imagem de produção e o staging real
+npx playwright install chromium
+(set -a; . ./.env; set +a; e2e/app.sh up)   # sobe banco + app + proxy na porta 3100
+npm run test:e2e
+e2e/app.sh down
 ```
 
 ## Variáveis de ambiente
@@ -304,6 +395,7 @@ npm run lint
 | `PORT` | `3000` | Porta do servidor |
 | `NODE_ENV` | `development` | `development`, `test` ou `production` |
 | `TRUST_PROXY` | `false` | `true` só atrás de proxy reverso (ex.: Caddy) |
+| `DEMO_ACCOUNT` | `false` | `true` cria e libera a conta de demonstração |
 
 Segredos ficam **só** no `.env` local e no `.env.prod` do servidor, nunca no repositório.
 Os modelos são [`.env.example`](.env.example) e
@@ -328,6 +420,7 @@ Especificação: [`docs/openapi.yaml`](docs/openapi.yaml). Contrato completo:
 | GET | `/api/orders` | ✔ | Meus pedidos |
 | GET | `/api/orders/:id` | ✔ | Pedido com histórico |
 | POST | `/api/orders/:id/refund` | ✔ | Estorno (só de pedido pago) |
+| POST | `/api/orders/:id/cancel` | ✔ | Cancelamento (só de pedido aguardando) |
 | POST | `/api/orders/:id/simular-pagamento` | ✔ | Simula o banco e o gateway |
 | GET | `/api/orders/:id/download` | ✔ | Arquivo (só pago e só do dono) |
 | POST | `/webhooks/juntosefaz` | assinatura | Recebe eventos de pagamento |
@@ -350,18 +443,20 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
    (vermelho) e o código depois (verde). Assim, a saída do `npm test` é a lista de regras.
 3. `npm run casos` falha se alguma regra ficar sem teste, ou se algum teste não tiver regra.
 
-**125 casos** (124 automáticos + 1 conferência visual):
+**143 casos** (142 automáticos + 1 conferência visual):
 
 | Grupo | Casos | O que cobre |
 | --- | --- | --- |
 | BASE | 10 | Servidor, erros, cabeçalhos de segurança, variáveis de ambiente, saúde |
-| DOM | 16 | Máquina de estados, histórico, concorrência, centavos |
-| GW | 11 | Cliente do gateway, timeout, erros, token nunca exposto, chamada real ao staging |
+| DOM | 17 | Máquina de estados, histórico, concorrência, centavos |
+| GW | 14 | Cliente do gateway, timeout, erros, nova tentativa segura, token nunca exposto, staging real |
 | PROD | 3 | Catálogo |
 | AUTH | 18 | Cadastro, login, sessão, bcrypt, limite de tentativas, proxy |
-| PED | 28 | Compra, estorno, download, dono do pedido, falhas do gateway, concorrência |
+| DEMO | 5 | Conta de demonstração ligada e desligada, seed |
+| PED | 32 | Compra, estorno, cancelamento, download, dono do pedido, falhas do gateway, concorrência |
 | WH | 18 | Assinatura, idempotência, eventos, simulador |
-| UI | 20 | Telas, ilustrações, QR do Pix, rótulos de status, XSS, redirecionamento seguro, responsividade |
+| UI | 22 | Telas, ilustrações, QR do Pix, rótulos de status, XSS, redirecionamento seguro, fuso horário |
+| E2E | 3 | No navegador, contra o staging real: compra completa, estorno, conta demo e cancelamento |
 | DOC | 1 | Swagger completo em relação ao contrato |
 
 Além do TDD:
@@ -373,11 +468,42 @@ Além do TDD:
 - **Banco real nos testes**, com o pool limitado a 5 conexões, como numa máquina pequena.
   Isso revelou um bug de esgotamento de conexões que só aparecia no CI e apareceria em
   produção.
-- **CI em dois jobs:** `verify` (lint, testes, cobertura de casos) e `imagem`, que monta a
-  imagem Docker de produção e **liga o container** para conferir que ele responde. Esse
-  segundo job existe porque um arquivo faltando dentro da imagem passou pelos testes.
+- **E2E no navegador (Playwright):** cadastro → compra → QR → pagamento aprovado (o selo
+  muda sozinho, sem recarregar) → download; estorno bloqueando o download; botão "entrar
+  como demo"; cancelamento em dois cliques. Roda contra a **imagem de produção** atrás de um
+  proxy, igual ao servidor, e contra o **staging real** da Juntos Se Faz.
+- **CI em três jobs** a cada envio: `verify` (lint, testes, cobertura de casos), `imagem`
+  (monta a imagem Docker de produção e **liga o container**) e `e2e` (os testes no
+  navegador, com o token do gateway guardado como *secret* do GitHub).
 - **Teste em produção:** compra completa no link público, com o Pix criado pela Juntos Se
   Faz real.
+
+## Telas
+
+Prints gerados automaticamente por `npm run screenshots` (Playwright), com dados reais do
+staging. Todos estão em [`docs/screenshots/`](docs/screenshots/), em 375 px e 1280 px.
+
+| Catálogo | Produto | Entrar (com a conta demo) |
+| --- | --- | --- |
+| <img src="docs/screenshots/catalogo-1280.png" alt="Catálogo" width="260"> | <img src="docs/screenshots/produto-1280.png" alt="Página do produto" width="260"> | <img src="docs/screenshots/entrar-1280.png" alt="Tela de login com o quadro da conta de demonstração" width="260"> |
+
+| Pedido aguardando (QR do Pix) | Pago (linha do tempo) | Estornado |
+| --- | --- | --- |
+| <img src="docs/screenshots/pedido-1280.png" alt="Pedido aguardando pagamento com QR code" width="260"> | <img src="docs/screenshots/pedido-pago-1280.png" alt="Pedido pago com a linha do tempo e o botão de download" width="260"> | <img src="docs/screenshots/pedido-estornado-1280.png" alt="Pedido estornado com a linha do tempo" width="260"> |
+
+| Cancelado | Meus pedidos | Swagger |
+| --- | --- | --- |
+| <img src="docs/screenshots/pedido-cancelado-1280.png" alt="Pedido cancelado" width="260"> | <img src="docs/screenshots/meus-pedidos-1280.png" alt="Lista de pedidos com selos de status" width="260"> | <img src="docs/screenshots/swagger-1280.png" alt="Documentação da API no Swagger" width="260"> |
+
+**No celular (375 px):**
+
+<p>
+  <img src="docs/screenshots/catalogo-375.png" alt="Catálogo no celular" width="19%">
+  <img src="docs/screenshots/pedido-375.png" alt="Pedido aguardando no celular" width="19%">
+  <img src="docs/screenshots/pedido-pago-375.png" alt="Pedido pago no celular" width="19%">
+  <img src="docs/screenshots/pedido-cancelado-375.png" alt="Pedido cancelado no celular" width="19%">
+  <img src="docs/screenshots/meus-pedidos-375.png" alt="Meus pedidos no celular" width="19%">
+</p>
 
 ## Segurança
 
@@ -402,6 +528,10 @@ Além do TDD:
 - **Erros** sem stack trace nem detalhe interno; corpo limitado a 100 kb (`413` acima disso).
 - **Segredos** só em variáveis de ambiente; o app não inicia sem eles e exige `https` para o
   gateway em produção.
+- **Nova tentativa segura:** nenhuma chamada ao gateway é repetida se houver chance de a
+  cobrança já ter sido criada.
+- **Conta de demonstração** só existe e só entra com `DEMO_ACCOUNT=true`; desligada, o login
+  dela é recusado mesmo que a conta continue no banco (a senha é pública no README).
 - **Em produção:** HTTPS com HSTS, e só o proxy fica exposto (app e banco sem porta pública).
 
 ## Deploy
@@ -431,6 +561,9 @@ deploy/deploy.sh <ip-do-servidor>   # envia o código e atualiza os containers
 | Status por polling a cada 5 s | O mais simples com EJS, sem WebSocket |
 | Compra exige login | Cada pedido tem dono: histórico e download protegido |
 | Trava por pedido sem fila (`pg_try_advisory_xact_lock`) | Evita estorno duplicado sem esgotar o pool de conexões |
+| Nova tentativa só quando é certo que não processou | Evita cobrança duplicada |
+| Cancelado é um status final, só a partir de aguardando | Máquina de estados simples, sem corrida com o simulador |
+| Conta demo ligada por variável de ambiente | Tira o cadastro do caminho de quem avalia, sem deixar uma conta aberta em qualquer ambiente |
 | Contrato da API escrito antes do código | Permitiu desenvolver os módulos em paralelo sem conflito |
 | Só o proxy exposto em produção | Menor superfície de ataque |
 
@@ -453,7 +586,7 @@ aprovava.
 - **Defini o produto e a arquitetura:** a loja de produtos digitais, o gateway Juntos Se
   Faz, a stack (Node, Express, TypeScript, EJS, PostgreSQL, Docker), as regras de negócio
   (compra só com login, download só com pagamento aprovado) e o deploy na AWS.
-- **Aprovei, uma a uma, as 125 regras de comportamento** (os casos de teste em português)
+- **Aprovei, uma a uma, as 143 regras de comportamento** (os casos de teste em português)
   antes de qualquer linha de código, e decidi cada regra nova que surgiu nas revisões.
 - **Montei o processo de qualidade:** TDD a partir dessas regras, revisão por um modelo de
   outro fornecedor (quem escreve não revisa), um revisor dedicado aos testes e teste de
@@ -491,7 +624,10 @@ português e as decisões técnicas registradas ao longo do projeto.
 Esse processo pegou bugs reais antes da entrega: **estorno duplicado** em cliques
 simultâneos, **Pix órfão** quando o banco falhava depois do gateway, **pool de conexões
 esgotado** em máquinas pequenas, um **container que não ligava** por falta de um arquivo
-na imagem e o limite de **72 bytes** do bcrypt.
+na imagem e o limite de **72 bytes** do bcrypt. Na rodada final, a revisão e os testes no
+navegador ainda pegaram: nova tentativa em **503** (podia duplicar cobrança), a conta demo
+**continuar entrando** depois de desligada, os horários **3 horas adiantados** no servidor e
+a imagem Docker **sem um arquivo** que o seed passou a usar.
 
 Entendo e sei explicar cada decisão, a arquitetura, as regras de negócio e a
 implementação.
@@ -508,6 +644,13 @@ implementação.
 - `npm audit` aponta avisos em dependências do **Prisma** e do **Zod** cuja correção exige
   versões com mudanças incompatíveis (Prisma 7, Zod 4). O risco do Zod (consumo de memória
   com coleções gigantes) é contido pelo limite de 100 kb no corpo das requisições.
+- **Cancelar × pagamento confirmado ao mesmo tempo:** hoje o único remetente de webhook é o
+  simulador, que usa a mesma trava por pedido. Com um gateway real, um webhook de "pago" pode
+  chegar enquanto o cliente cancela; a garantia vem do próprio gateway, que recusa cancelar
+  um pagamento já pago (a loja responde 502 e o pedido segue pago). O receptor do webhook não
+  usa a trava de propósito, para não travar esperando o simulador.
+- A imagem Docker leva também as dependências de desenvolvimento (o seed roda com `tsx` na
+  subida); o próximo passo seria rodar o seed como etapa separada e enxugar a imagem.
 - Painel administrativo e programa de afiliados ficaram fora do escopo.
 
 ## Documentação complementar
@@ -515,8 +658,9 @@ implementação.
 | Documento | Conteúdo |
 | --- | --- |
 | [`docs/api-contrato.md`](docs/api-contrato.md) | Contrato da API: rotas, erros, status, banco, variáveis |
-| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 125 regras em português |
+| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 143 regras em português |
 | [`docs/gateway-juntosefaz.md`](docs/gateway-juntosefaz.md) | Reconhecimento do gateway e implicações |
+| [`docs/gateway-validacao.md`](docs/gateway-validacao.md) | Verificações reais no staging e limitações contornadas |
 | [`docs/deploy.md`](docs/deploy.md) | Deploy na AWS, medição de memória, custos |
 | [`docs/guia-de-estilo.md`](docs/guia-de-estilo.md) | Identidade visual "painel" |
 | [`docs/openapi.yaml`](docs/openapi.yaml) | Especificação OpenAPI |
