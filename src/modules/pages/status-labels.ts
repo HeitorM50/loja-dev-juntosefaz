@@ -38,12 +38,21 @@ const dateTimeFormatter = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
 });
 
+const timeFormatter = new Intl.DateTimeFormat('pt-BR', {
+  timeStyle: 'short',
+  timeZone: 'America/Sao_Paulo',
+});
+
 export function formatarPreco(priceCents: number): string {
   return currencyFormatter.format(priceCents / 100);
 }
 
 export function formatarDataHora(date: Date): string {
   return dateTimeFormatter.format(date);
+}
+
+export function formatarHora(date: Date): string {
+  return timeFormatter.format(date);
 }
 
 export function obterRotuloStatus(status: OrderStatus): string {

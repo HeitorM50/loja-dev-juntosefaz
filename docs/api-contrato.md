@@ -92,9 +92,10 @@ aparece na API.
 | POST   | `/api/orders/:id/simulate-payment`  | `{ result: "approved" \| "declined" }` | `202 { order }` (só com `ENABLE_SIMULATOR=true`) | 400, 401, 404, 409, 502  |
 | GET    | `/api/orders/:id/download`          | —                                       | `200` arquivo (`Content-Disposition: attachment`) | 400, 401, 403, 404 |
 
-`Order` = `{ id, status, amountCents, pixCode, payer: { name, email } | null, product: { slug, title }, createdAt, updatedAt, history? }`
+`Order` = `{ id, status, amountCents, pixCode, expiresAt, payer: { name, email } | null, product: { slug, title }, createdAt, updatedAt, history? }`
 `history` = `[{ from, to, source: "api" | "webhook" | "gateway", createdAt }]`
 
+- `expiresAt`: data/hora ISO até quando o Pix é válido (`createdAt + PIX_EXPIRATION_MINUTES`, padrão 30 min) para pedidos `pending`; `null` nos demais status. Ao consultar pedidos (`GET /api/orders`, `GET /api/orders/:id` e telas `/pedidos`, `/pedidos/:id`), se um pedido `pending` estiver vencido (`expiresAt < agora`), a loja chama `/expire` no gateway e transiciona para `expired` (origem `gateway`); se o gateway falhar, o pedido permanece `pending` para nova tentativa na próxima consulta.
 - `payer.name`: 2–80 caracteres após trim; `payer.email`: válido, até 254 caracteres, normalizado (trim + minúsculas); `acceptTerms`: literal `true` (faltando ou `false` → `400 VALIDATION_ERROR` com `details[].field` em `payer.name`, `payer.email`, `acceptTerms`). Pedidos antigos sem pagador retornam `payer: null`.
 - O preço vem **sempre do banco**. Qualquer `amount`/`price` no corpo é ignorado.
 - Se o gateway falhar na criação, o pedido fica gravado como `failed` e a resposta é `502`.

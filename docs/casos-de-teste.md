@@ -152,6 +152,9 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | PED-32 | Cancelar e simular pagamento ao mesmo tempo no mesmo pedido: só um vale, e o outro responde 409      | integr. |
 | PED-33 | A compra exige nome do pagador, e-mail válido e o aceite dos termos; faltando algum, responde 400 dizendo qual campo | integr. |
 | PED-34 | O nome e o e-mail do pagador vão para o gateway e ficam guardados no pedido | integr. |
+| PED-35 | Um pedido aguardando há mais de 30 minutos vira "expirado" ao ser consultado, com o `/expire` chamado no gateway | integr. |
+| PED-36 | Se o gateway falhar ao expirar, o pedido continua aguardando e a expiração é tentada de novo na próxima consulta | integr. |
+| PED-37 | Várias leituras ao mesmo tempo de pedidos vencidos diferentes não travam a loja: todas respondem e todos os pedidos viram expirados | integr. |
 
 ## WH — Webhook e simulador de pagamento (tarefa #3)
 
@@ -206,6 +209,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | UI-23 | Toda página aplica o tema salvo antes de desenhar (script `/js/theme.js` no `<head>`, antes do CSS) e o topo tem o botão de tema que alterna automático, claro e escuro | integr. |
 | UI-24 | A página do produto tem o formulário de checkout com rótulo em cada campo, validação no navegador e o erro ao lado do campo | integr. |
 | UI-25 | Com o simulador desligado, a tela do pedido não mostra os botões de simular                             | integr. |
+| UI-26 | O pedido aguardando mostra até quando o Pix vale, e o expirado mostra o selo "Expirado" sem QR nem simulador | integr. |
 
 ## E2E — Ponta a ponta no navegador (tarefa #10)
 

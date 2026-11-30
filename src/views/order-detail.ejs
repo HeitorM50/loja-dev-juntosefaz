@@ -8,6 +8,7 @@
   class="order-detail"
   data-order-id="<%= order.id %>"
   data-order-status="<%= order.status %>"
+  data-product-slug="<%= order.product.slug %>"
   data-poll-interval="5000"
   aria-labelledby="order-title"
 >
@@ -50,6 +51,12 @@
       <p class="panel__subtitle">
         Copie o código Pix abaixo ou use os botões de simulação para testar o fluxo de aprovação em tempo real.
       </p>
+
+      <% if (expiresAt) { %>
+        <p class="pix-validity" data-pix-expires-at="<%= expiresAt.toISOString() %>">
+          Pix válido até <%= formatarHora(expiresAt) %>
+        </p>
+      <% } %>
 
       <% if (qrPix) { %>
         <figure class="pix-qr">
@@ -170,7 +177,7 @@
   <% } %>
 
   <% if (order.status !== 'pending' && order.status !== 'approved') { %>
-    <section class="panel final-panel" aria-labelledby="final-heading">
+    <section class="panel final-panel" data-final-section aria-labelledby="final-heading">
       <h2 id="final-heading" class="panel__title">
         Status final: <%= obterRotuloStatus(order.status) %>
       </h2>

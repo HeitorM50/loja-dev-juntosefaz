@@ -1,3 +1,6 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { prisma } from '../../src/db/prisma';
@@ -727,5 +730,113 @@ describe('UI — Telas', () => {
     expect(res.text).not.toContain('simulator-box');
     expect(res.text).not.toContain('data-action="simulate-payment"');
     expect(res.text).not.toContain('data-result=');
+  });
+
+  it('UI-26 — O pedido aguardando mostra até quando o Pix vale, e o expirado mostra o selo "Expirado" sem QR nem simulador', async () => {
+    const user = await criarUsuario();
+    const product = await criarProduto({
+      slug: 'guia-ui26',
+      title: 'Guia de Teste UI-26',
+      priceCents: 2990,
+    });
+
+    // 15:10 UTC = 12:10 em Brasília; com 30 min, Pix vale até 15:40 UTC = 12:40 em Brasília
+    const createdAt = new Date('2026-11-30T15:10:00.000Z');
+    const order = await criarPedido({
+      userId: user.id,
+      productId: product.id,
+      status: 'pending',
+      gatewayPaymentId: 'pay_ui26_detail',
+      pixCode: 'SIMULATED_PIX_NOT_PAYABLE_ui26',
+      createdAt,
+    });
+
+    let currentNow = new Date('2026-11-30T15:20:00.000Z');
+    const { app, gateway } = createTestApp();
+    app.locals.now = () => currentNow;
+
+    const agent = request.agent(app);
+    await loginComo(agent, user);
+
+    // 1) Aguardando pagamento: mostra "Pix válido até 12:40" (horário de Brasília) e o QR
+    const pendingRes = await agent.get(`/pedidos/${order.id}`);
+    expect(pendingRes.status).toBe(200);
+    expect(pendingRes.text).toContain('data-order-status="pending"');
+    expect(pendingRes.text).toContain('Pix válido até 12:40');
+    expect(pendingRes.text).toContain('pix-qr__img');
+    expect(pendingRes.text).toContain('data-action="simulate-payment"');
+    expect(pendingRes.text).toContain('data-action="cancel-order"');
+    expect(gateway.calls).toHaveLength(0);
+
+    // Confere também a formatação da hora em Brasília com o processo em outro fuso (UTC)
+    const tsxBin = path.resolve(process.cwd(), 'node_modules/.bin/tsx');
+    const tzCheck = spawnSync(
+      tsxBin,
+      [
+        '-e',
+        `import { formatarHora } from './src/modules/pages/status-labels'; console.log(formatarHora(new Date('2026-11-30T15:40:00.000Z')));`,
+      ],
+      {
+        cwd: process.cwd(),
+        env: { ...process.env, TZ: 'UTC' },
+        encoding: 'utf-8',
+        timeout: 10000,
+      },
+    );
+    expect(tzCheck.status).toBe(0);
+    expect(tzCheck.stdout.trim()).toBe('12:40');
+
+    // 2) Após vencer: abrir /pedidos/:id expira o pedido e mostra "Expirado" sem QR, simulador, cancelar nem Baixar
+    currentNow = new Date('2026-11-30T15:40:01.000Z');
+    const expiredRes = await agent.get(`/pedidos/${order.id}`);
+    expect(expiredRes.status).toBe(200);
+    expect(expiredRes.text).toContain('data-order-status="expired"');
+    expect(expiredRes.text).toContain('badge--expired');
+    expect(expiredRes.text).toContain('Expirado');
+    expect(expiredRes.text).not.toContain('Pix válido até');
+    expect(expiredRes.text).not.toContain('pix-qr__img');
+    expect(expiredRes.text).not.toContain('data:image/svg+xml');
+    expect(expiredRes.text).not.toContain('não pagável');
+    expect(expiredRes.text).not.toContain('data-action="simulate-payment"');
+    expect(expiredRes.text).not.toContain('data-action="cancel-order"');
+    expect(expiredRes.text).not.toContain(`/api/orders/${order.id}/download`);
+    expect(expiredRes.text).not.toContain('Baixar arquivo');
+    expect(expiredRes.text).not.toContain('data-polling-indicator');
+    expect(expiredRes.text).toContain('Origem: Gateway');
+    expect(gateway.calls).toEqual([
+      { method: 'expirePayment', args: { paymentId: 'pay_ui26_detail' } },
+    ]);
+
+    // 3) Lista /pedidos também expira pedido vencido ao abrir e exibe o selo "Expirado"
+    const listOrder = await criarPedido({
+      userId: user.id,
+      productId: product.id,
+      status: 'pending',
+      gatewayPaymentId: 'pay_ui26_list',
+      pixCode: 'SIMULATED_PIX_NOT_PAYABLE_ui26_list',
+      createdAt,
+    });
+    const listRes = await agent.get('/pedidos');
+    expect(listRes.status).toBe(200);
+    const itemRegex = new RegExp(
+      `<li[^>]*data-order-id="${listOrder.id}"[^>]*>[\\s\\S]*?<\\/li>`,
+    );
+    const match = listRes.text.match(itemRegex);
+    expect(match).not.toBeNull();
+    expect(match![0]).toContain('Expirado');
+    expect(match![0]).toContain('badge--expired');
+    expect(gateway.calls).toContainEqual({
+      method: 'expirePayment',
+      args: { paymentId: 'pay_ui26_list' },
+    });
+
+    // 4) Polling em public/js/order.js trata "expired" como status final e para o intervalo
+    const orderJs = fs.readFileSync(
+      path.resolve(process.cwd(), 'public/js/order.js'),
+      'utf-8',
+    );
+    expect(orderJs).toContain("expired: 'Expirado'");
+    expect(orderJs).toContain("expired: 'badge--expired'");
+    expect(orderJs).toContain('stopPolling()');
   });
 });
