@@ -68,6 +68,7 @@ pedidos, estorno e entrega do arquivo.
 - **Cancelamento** de um pedido que ainda aguarda pagamento, com confirmação em dois cliques.
 - **Conta de demonstração** para testar sem se cadastrar.
 - Datas e horários sempre no horário de Brasília.
+- **Tema claro e escuro**: segue o sistema ou é escolhido no topo, sem piscar ao carregar.
 
 **Por baixo**
 - API REST documentada em **OpenAPI/Swagger**.
@@ -304,7 +305,7 @@ src/
 ├─ docs/               # Swagger UI
 └─ views/              # templates EJS
 prisma/                # schema, migrations e seed
-tests/                 # 139 testes automáticos (um por caso)
+tests/                 # 140 testes automáticos (um por caso)
 e2e/                   # 3 testes no navegador (Playwright)
 deploy/                # produção: compose, Caddy, script de deploy
 docs/                  # contrato, casos de teste, gateway, deploy, guia de estilo
@@ -369,7 +370,7 @@ npm run dev
 
 ```bash
 docker compose up -d db-test   # PostgreSQL de testes (porta 5433)
-npm test                       # 139 testes
+npm test                       # 140 testes
 npm run casos                  # confere se todo caso de teste tem um teste
 npm run lint
 
@@ -443,7 +444,7 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
    (vermelho) e o código depois (verde). Assim, a saída do `npm test` é a lista de regras.
 3. `npm run casos` falha se alguma regra ficar sem teste, ou se algum teste não tiver regra.
 
-**143 casos** (142 automáticos + 1 conferência visual):
+**144 casos** (143 automáticos + 1 conferência visual):
 
 | Grupo | Casos | O que cobre |
 | --- | --- | --- |
@@ -455,7 +456,7 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
 | DEMO | 5 | Conta de demonstração ligada e desligada, seed |
 | PED | 32 | Compra, estorno, cancelamento, download, dono do pedido, falhas do gateway, concorrência |
 | WH | 18 | Assinatura, idempotência, eventos, simulador |
-| UI | 22 | Telas, ilustrações, QR do Pix, rótulos de status, XSS, redirecionamento seguro, fuso horário |
+| UI | 23 | Telas, ilustrações, QR do Pix, rótulos de status, XSS, redirecionamento seguro, fuso horário, tema |
 | E2E | 3 | No navegador, contra o staging real: compra completa, estorno, conta demo e cancelamento |
 | DOC | 1 | Swagger completo em relação ao contrato |
 
@@ -494,6 +495,13 @@ staging. Todos estão em [`docs/screenshots/`](docs/screenshots/), em 375 px e 1
 | Cancelado | Meus pedidos | Swagger |
 | --- | --- | --- |
 | <img src="docs/screenshots/pedido-cancelado-1280.png" alt="Pedido cancelado" width="260"> | <img src="docs/screenshots/meus-pedidos-1280.png" alt="Lista de pedidos com selos de status" width="260"> | <img src="docs/screenshots/swagger-1280.png" alt="Documentação da API no Swagger" width="260"> |
+
+**Tema escuro:**
+
+<p>
+  <img src="docs/screenshots/catalogo-escuro-1280.png" alt="Catálogo no tema escuro" width="68%">
+  <img src="docs/screenshots/catalogo-escuro-375.png" alt="Catálogo no tema escuro, no celular" width="28%">
+</p>
 
 **No celular (375 px):**
 
@@ -586,7 +594,7 @@ aprovava.
 - **Defini o produto e a arquitetura:** a loja de produtos digitais, o gateway Juntos Se
   Faz, a stack (Node, Express, TypeScript, EJS, PostgreSQL, Docker), as regras de negócio
   (compra só com login, download só com pagamento aprovado) e o deploy na AWS.
-- **Aprovei, uma a uma, as 143 regras de comportamento** (os casos de teste em português)
+- **Aprovei, uma a uma, as 144 regras de comportamento** (os casos de teste em português)
   antes de qualquer linha de código, e decidi cada regra nova que surgiu nas revisões.
 - **Montei o processo de qualidade:** TDD a partir dessas regras, revisão por um modelo de
   outro fornecedor (quem escreve não revisa), um revisor dedicado aos testes e teste de
@@ -658,7 +666,7 @@ implementação.
 | Documento | Conteúdo |
 | --- | --- |
 | [`docs/api-contrato.md`](docs/api-contrato.md) | Contrato da API: rotas, erros, status, banco, variáveis |
-| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 143 regras em português |
+| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 144 regras em português |
 | [`docs/gateway-juntosefaz.md`](docs/gateway-juntosefaz.md) | Reconhecimento do gateway e implicações |
 | [`docs/gateway-validacao.md`](docs/gateway-validacao.md) | Verificações reais no staging e limitações contornadas |
 | [`docs/deploy.md`](docs/deploy.md) | Deploy na AWS, medição de memória, custos |

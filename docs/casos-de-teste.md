@@ -199,6 +199,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | UI-20 | O pedido aguardando mostra um QR code gerado a partir do código Pix do próprio pedido, com o aviso "QR de teste · não pagável"; pedido pago não mostra QR | integr. |
 | UI-21 | O pedido aguardando mostra o botão "cancelar pedido"; o cancelado mostra o selo "Cancelado" e não mostra QR, simulador nem Baixar | integr. |
 | UI-22 | Datas e horários aparecem no horário de Brasília, mesmo com o servidor em outro fuso | unid.   |
+| UI-23 | Toda página aplica o tema salvo antes de desenhar (script `/js/theme.js` no `<head>`, antes do CSS) e o topo tem o botão de tema que alterna automático, claro e escuro | integr. |
 
 ## E2E — Ponta a ponta no navegador (tarefa #10)
 
@@ -216,4 +217,4 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 
 ---
 
-**Total:** 143 casos (BASE 10 · DOM 17 · GW 14 · PROD 3 · AUTH 18 · DEMO 5 · PED 32 · WH 18 · UI 22 · E2E 3 · DOC 1).
+**Total:** 144 casos (BASE 10 · DOM 17 · GW 14 · PROD 3 · AUTH 18 · DEMO 5 · PED 32 · WH 18 · UI 23 · E2E 3 · DOC 1).
