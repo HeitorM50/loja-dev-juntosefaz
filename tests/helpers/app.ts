@@ -32,6 +32,7 @@ export function buildTestEnv(overrides: Partial<Env> = {}): Env {
     PORT: 3000,
     NODE_ENV: 'test',
     TRUST_PROXY: false,
+    DEMO_ACCOUNT: false,
     ...overrides,
   };
 }

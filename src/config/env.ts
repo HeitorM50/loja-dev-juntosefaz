@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseBooleanFlag } from './flags';
 
 const envSchema = z
   .object({
@@ -36,6 +37,20 @@ const envSchema = z
         return value;
       }, z.boolean({ invalid_type_error: 'TRUST_PROXY deve ser true ou false' }))
       .default(false),
+    DEMO_ACCOUNT: z.unknown().transform((value, ctx) => {
+      try {
+        return parseBooleanFlag(value, 'DEMO_ACCOUNT');
+      } catch (err) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            err instanceof Error
+              ? err.message
+              : 'DEMO_ACCOUNT deve ser true ou false',
+        });
+        return z.NEVER;
+      }
+    }),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {

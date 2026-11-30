@@ -14,11 +14,11 @@
 
   const mode = form.getAttribute('data-auth-form');
   const submitBtn = form.querySelector('button[type="submit"]');
+  const demoBtn = document.querySelector('[data-demo-login]');
   const endpoint =
     mode === 'register' ? '/api/auth/register' : '/api/auth/login';
 
-  form.addEventListener('submit', async function (event) {
-    event.preventDefault();
+  async function submitAuthForm() {
     clearAlert();
     clearFieldErrors(form);
 
@@ -29,6 +29,7 @@
     });
 
     if (submitBtn) submitBtn.disabled = true;
+    if (demoBtn) demoBtn.disabled = true;
 
     try {
       const result = await apiRequest(endpoint, {
@@ -56,6 +57,26 @@
       showAlert('Erro de conexão. Verifique sua internet e tente novamente.', 'error');
     } finally {
       if (submitBtn) submitBtn.disabled = false;
+      if (demoBtn) demoBtn.disabled = false;
     }
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    void submitAuthForm();
   });
+
+  if (demoBtn && mode === 'login') {
+    demoBtn.addEventListener('click', function () {
+      const emailInput = form.querySelector('input[name="email"]');
+      const passwordInput = form.querySelector('input[name="password"]');
+      if (emailInput) {
+        emailInput.value = demoBtn.getAttribute('data-demo-email') || '';
+      }
+      if (passwordInput) {
+        passwordInput.value = demoBtn.getAttribute('data-demo-password') || '';
+      }
+      void submitAuthForm();
+    });
+  }
 })();

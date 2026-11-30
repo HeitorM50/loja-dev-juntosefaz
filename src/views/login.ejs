@@ -64,6 +64,34 @@
         </button>
       </form>
 
+      <% if (demoAccount) { %>
+        <aside class="demo-box" aria-labelledby="demo-box-heading" data-demo-box>
+          <div class="demo-box__header">
+            <span id="demo-box-heading" class="demo-box__label">Conta de demonstração</span>
+            <span class="code">LD/DEMO</span>
+          </div>
+          <dl class="demo-box__creds">
+            <div class="demo-box__row">
+              <dt>E-mail</dt>
+              <dd><code><%= demoAccount.email %></code></dd>
+            </div>
+            <div class="demo-box__row">
+              <dt>Senha</dt>
+              <dd><code><%= demoAccount.password %></code></dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            class="btn btn-secondary btn-block"
+            data-demo-login
+            data-demo-email="<%= demoAccount.email %>"
+            data-demo-password="<%= demoAccount.password %>"
+          >
+            Entrar como demo
+          </button>
+        </aside>
+      <% } %>
+
       <p class="auth-footer">
         Não tem conta ainda?
         <a href="/cadastrar<%= voltar ? '?voltar=' + encodeURIComponent(voltar) : '' %>">

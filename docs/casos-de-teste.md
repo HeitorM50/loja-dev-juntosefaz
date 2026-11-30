@@ -99,6 +99,16 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | AUTH-17 | E-mail com mais de 254 caracteres responde 400, e senha acima de 72 bytes no login responde o mesmo 401 de senha errada | integr. |
 | AUTH-18 | Com TRUST_PROXY desligado (padrão), trocar o cabeçalho X-Forwarded-For não burla o limite de tentativas de login | integr. |
 
+## DEMO — Conta de demonstração (tarefa #9)
+
+| ID      | Caso                                                                                                                     | Tipo    |
+| ------- | ------------------------------------------------------------------------------------------------------------------------ | ------- |
+| DEMO-01 | Com `DEMO_ACCOUNT=true`, o seed cria a conta de demonstração ou corrige o nome e a senha dela; desligado, não cria e não apaga | integr. |
+| DEMO-02 | A tela `/entrar` mostra o quadro "conta de demonstração", com e-mail, senha e o botão "entrar como demo", só quando a conta demo está ligada | integr. |
+| DEMO-03 | O botão "entrar como demo" faz o login normal na conta demo (sessão nova, mesmo limite de tentativas)                    | integr. |
+| DEMO-04 | Com a conta demo desligada, o login dela é recusado (401), mesmo que ela exista no banco                                 | integr. |
+| DEMO-05 | O seed completo cria os produtos e a conta demo sem apagar nada                                                          | integr. |
+
 ## PED — Pedidos e pagamentos (tarefa #2)
 
 | ID     | Caso                                                                                                 | Tipo    |
@@ -179,6 +189,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | UI-18 | O código do produto na tela vem do slug: a inicial de até três partes, em maiúsculas (`guia-git-iniciantes` → `GGI`, `mapa-node` → `MN`); slug sem partes vira `LD` | unid.   |
 | UI-19 | Produto com ilustração em `public/img/produtos/<slug>.svg` mostra a imagem no catálogo e na página do produto; produto sem ilustração mostra a miniatura em CSS | integr. |
 | UI-20 | O pedido aguardando mostra um QR code gerado a partir do código Pix do próprio pedido, com o aviso "QR de teste · não pagável"; pedido pago não mostra QR | integr. |
+| UI-22 | Datas e horários aparecem no horário de Brasília, mesmo com o servidor em outro fuso | unid.   |
 
 ## DOC — Documentação da API (tarefa #6)
 
