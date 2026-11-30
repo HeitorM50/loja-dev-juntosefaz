@@ -1,0 +1,68 @@
+# Produção (AWS EC2): Caddy (HTTPS) → app → Postgres.
+# Só o Caddy publica portas (80 e 443); app e banco ficam na rede interna do Docker.
+# Uso: docker compose -f compose.prod.yml --env-file .env.prod up -d --build
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: loja
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env.prod}
+      POSTGRES_DB: loja
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U loja -d loja']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Banco pequeno para uma máquina de 1 GiB
+    command: ['postgres', '-c', 'shared_buffers=64MB', '-c', 'max_connections=30']
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: loja-dev-app:latest
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      DATABASE_URL: postgresql://loja:${POSTGRES_PASSWORD}@db:5432/loja?connection_limit=5
+      # O Caddy fica na frente: confiar no cabeçalho X-Forwarded-For dele (D27)
+      TRUST_PROXY: 'true'
+      # O simulador entrega o webhook pela rede interna, sem sair para a internet
+      APP_URL: http://app:3000
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "npm run db:migrate && npm run db:seed && npm start"
+    healthcheck:
+      test: ['CMD-SHELL', 'node -e "fetch(\"http://localhost:3000/health\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?defina SITE_ADDRESS no .env.prod}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

@@ -54,5 +54,37 @@ jobs:
       - name: Testes
         run: npm test
 
-      - name: Conferir cobertura de casos
-        run: npm run casos -- BASE DOM GW PROD
+      - name: Conferir cobertura de casos (todos os grupos)
+        run: npm run casos
+
+  # "Dar a partida no carro": monta a imagem de produção e liga o container de verdade.
+  # Pega o que os testes não veem, como arquivo faltando dentro da imagem Docker.
+  imagem:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Criar .env de CI (valores falsos)
+        run: |
+          cat > .env <<'ENV'
+          JSF_API_URL=https://www.juntosefaz.com.br/gateway/api/v1
+          JSF_API_TOKEN=token-falso-de-ci
+          SESSION_SECRET=segredo-falso-de-ci-para-sessao-com-mais-de-32-caracteres
+          WEBHOOK_SECRET=segredo-falso-de-ci-para-webhook-com-mais-de-32-caracteres
+          APP_URL=http://localhost:3000
+          NODE_ENV=production
+          ENV
+
+      - name: Montar a imagem e ligar app + banco
+        run: docker compose up -d --build --wait --wait-timeout 180 db app
+
+      - name: Conferir que a loja responde
+        run: |
+          curl -fsS http://localhost:3000/health
+          curl -fsS -o /dev/null http://localhost:3000/
+          curl -fsS -o /dev/null http://localhost:3000/api/docs/
+          curl -fsS -o /dev/null http://localhost:3000/api/products
+
+      - name: Logs do app (se falhar)
+        if: failure()
+        run: docker compose logs app
