@@ -1,7 +1,10 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { JuntosSeFazGateway } from '../../src/gateway/juntosefaz';
+import {
+  DEFAULT_RETRY_DELAYS_MS,
+  JuntosSeFazGateway,
+} from '../../src/gateway/juntosefaz';
 import {
   GatewayAuthError,
   GatewayIntegrationError,
@@ -200,6 +203,7 @@ describe('GW — Cliente do gateway Juntos Se Faz', () => {
     const gw = new JuntosSeFazGateway({
       baseUrl: mock.baseUrl,
       token: 'token-gw05',
+      retryDelaysMs: [0, 0],
     });
 
     for (const status of [429, 500, 503]) {
@@ -352,6 +356,7 @@ describe('GW — Cliente do gateway Juntos Se Faz', () => {
       const gwRefused = new JuntosSeFazGateway({
         baseUrl: closedUrl,
         token: secretToken,
+        retryDelaysMs: [0, 0],
       });
       const refusedPromise = gwRefused.createPixPayment({
         amountCents: 1990,
@@ -436,6 +441,7 @@ describe('GW — Cliente do gateway Juntos Se Faz', () => {
     const gwClosed = new JuntosSeFazGateway({
       baseUrl: closedUrl,
       token: 'token-gw10',
+      retryDelaysMs: [0, 0],
     });
     await expect(
       gwClosed.createPixPayment({ amountCents: 1990, reference: 'refused' }),
@@ -493,6 +499,533 @@ describe('GW — Cliente do gateway Juntos Se Faz', () => {
       }
     } finally {
       warnSpy.mockRestore();
+    }
+  });
+
+  it(
+    'GW-12 — Criar Pix tenta de novo (até 2 novas tentativas, esperando 300 ms e depois 900 ms) só quando é certo que o gateway não processou: falha de conexão ou de DNS antes do envio, ou 429 (respeitando o `Retry-After`, em segundos ou em data, com teto de 2 s); a nova tentativa usa a mesma referência do pedido',
+    async () => {
+      const secretToken = 'jsf_token_gw12_secreto';
+
+      // 1) Esperas padrão 300 ms e 900 ms quando o gateway é criado sem retryDelaysMs
+      {
+        expect(DEFAULT_RETRY_DELAYS_MS).toEqual([300, 900]);
+
+        const recordedDelays: number[] = [];
+        const mock = await startMockGateway((_req, res) => {
+          res.writeHead(429, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'too_many_requests' }));
+        });
+        closers.push(mock.close);
+
+        const gw = new JuntosSeFazGateway({
+          baseUrl: mock.baseUrl,
+          token: secretToken,
+          sleepFn: async (ms) => {
+            recordedDelays.push(ms);
+          },
+        });
+
+        await expect(
+          gw.createPixPayment({
+            amountCents: 1990,
+            reference: 'order-default-delays',
+          }),
+        ).rejects.toThrowError(GatewayUnavailableError);
+
+        expect(mock.requests).toHaveLength(3);
+        expect(recordedDelays).toEqual([300, 900]);
+      }
+
+      // 2) Limite de 2 novas tentativas mesmo quando 5 esperas são passadas (exatamente 3 chamadas)
+      {
+        const mock = await startMockGateway((_req, res) => {
+          res.writeHead(429, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'too_many_requests' }));
+        });
+        closers.push(mock.close);
+
+        const gw = new JuntosSeFazGateway({
+          baseUrl: mock.baseUrl,
+          token: secretToken,
+          retryDelaysMs: [0, 0, 0, 0, 0],
+        });
+
+        await expect(
+          gw.createPixPayment({
+            amountCents: 1990,
+            reference: 'order-max-retries',
+          }),
+        ).rejects.toThrowError(GatewayUnavailableError);
+
+        expect(mock.requests).toHaveLength(3);
+      }
+
+      // 3) 429 seguido de 201: sai na 2ª chamada mantendo a mesma reference e logando warn mascarado
+      {
+        const warnCalls: Array<{ message: string; meta: unknown }> = [];
+        let calls = 0;
+        const mock = await startMockGateway((_req, res) => {
+          calls += 1;
+          if (calls === 1) {
+            res.writeHead(429, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: `rate_limit ${secretToken}` }));
+            return;
+          }
+          res.writeHead(201, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              id: 'pay_retry_429',
+              status: 'pending',
+              pix_code: '000201pix429',
+            }),
+          );
+        });
+        closers.push(mock.close);
+
+        const gw = new JuntosSeFazGateway({
+          baseUrl: mock.baseUrl,
+          token: secretToken,
+          retryDelaysMs: [0, 0],
+          logger: {
+            info: () => {},
+            warn: (message, meta) => warnCalls.push({ message, meta }),
+            error: () => {},
+          },
+        });
+
+        const result = await gw.createPixPayment({
+          amountCents: 3990,
+          reference: 'order-retry-429',
+        });
+
+        expect(result).toEqual({
+          paymentId: 'pay_retry_429',
+          status: 'pending',
+          pixCode: '000201pix429',
+        });
+        expect(mock.requests).toHaveLength(2);
+        expect(JSON.parse(mock.requests[0].body).reference).toBe('order-retry-429');
+        expect(JSON.parse(mock.requests[1].body).reference).toBe('order-retry-429');
+
+        const retryWarn = warnCalls.find((w) =>
+          JSON.stringify(w).includes('"attempt":1'),
+        );
+        expect(retryWarn).toBeDefined();
+        expect(JSON.stringify(retryWarn)).toMatch(/429/);
+        for (const call of warnCalls) {
+          expect(JSON.stringify(call)).not.toContain(secretToken);
+        }
+      }
+
+      // 4) Retry-After em segundos (1 s respeitado; 5 s limitado ao teto de 2 s; inválido usa espera padrão)
+      {
+        for (const scenario of [
+          { header: '1', expectedDelayMs: 1000 },
+          { header: '5', expectedDelayMs: 2000 },
+          { header: 'valor-invalido', expectedDelayMs: 300 },
+        ]) {
+          let calls = 0;
+          const recordedDelays: number[] = [];
+          const mock = await startMockGateway((_req, res) => {
+            calls += 1;
+            if (calls === 1) {
+              res.writeHead(429, {
+                'Content-Type': 'application/json',
+                'Retry-After': scenario.header,
+              });
+              res.end(JSON.stringify({ error: 'rate_limit' }));
+              return;
+            }
+            res.writeHead(201, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                id: 'pay_retry_after_sec',
+                status: 'pending',
+                pix_code: '000201pixsec',
+              }),
+            );
+          });
+          closers.push(mock.close);
+
+          const gw = new JuntosSeFazGateway({
+            baseUrl: mock.baseUrl,
+            token: secretToken,
+            retryDelaysMs: [300, 900],
+            sleepFn: async (ms) => {
+              recordedDelays.push(ms);
+            },
+          });
+
+          const result = await gw.createPixPayment({
+            amountCents: 2990,
+            reference: 'order-retry-after-sec',
+          });
+
+          expect(result.paymentId).toBe('pay_retry_after_sec');
+          expect(recordedDelays).toEqual([scenario.expectedDelayMs]);
+        }
+      }
+
+      // 5) Retry-After em data HTTP (RFC 7231): ~1 s no futuro espera ~1 s; no passado espera 0; muito no futuro respeita teto de 2 s
+      {
+        // Alinha ao início do próximo segundo para evitar truncamento de ms do formato HTTP-date
+        const msUntilNextSec = 1000 - (Date.now() % 1000) + 15;
+        await new Promise<void>((resolve) => setTimeout(resolve, msUntilNextSec));
+
+        // 5a) Data a 1 s no futuro -> espera ~1 s (usando sleep real)
+        let callsFuture = 0;
+        const mockFuture = await startMockGateway((_req, res) => {
+          callsFuture += 1;
+          if (callsFuture === 1) {
+            const futureHttpDate = new Date(Date.now() + 1000).toUTCString();
+            res.writeHead(429, {
+              'Content-Type': 'application/json',
+              'Retry-After': futureHttpDate,
+            });
+            res.end(JSON.stringify({ error: 'rate_limit' }));
+            return;
+          }
+          res.writeHead(201, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              id: 'pay_retry_date_future',
+              status: 'pending',
+              pix_code: '000201pixdate1',
+            }),
+          );
+        });
+        closers.push(mockFuture.close);
+
+        const gwFuture = new JuntosSeFazGateway({
+          baseUrl: mockFuture.baseUrl,
+          token: secretToken,
+          retryDelaysMs: [0, 0],
+        });
+
+        const startedFuture = Date.now();
+        const resFuture = await gwFuture.createPixPayment({
+          amountCents: 2990,
+          reference: 'order-retry-date-future',
+        });
+        const elapsedFutureMs = Date.now() - startedFuture;
+
+        expect(resFuture.paymentId).toBe('pay_retry_date_future');
+        expect(mockFuture.requests).toHaveLength(2);
+        expect(elapsedFutureMs).toBeGreaterThanOrEqual(800);
+        expect(elapsedFutureMs).toBeLessThan(1600);
+
+        // 5b) Data no passado -> espera 0 (mesmo com retryDelaysMs alto)
+        let callsPast = 0;
+        const mockPast = await startMockGateway((_req, res) => {
+          callsPast += 1;
+          if (callsPast === 1) {
+            const pastHttpDate = new Date(Date.now() - 60_000).toUTCString();
+            res.writeHead(429, {
+              'Content-Type': 'application/json',
+              'Retry-After': pastHttpDate,
+            });
+            res.end(JSON.stringify({ error: 'rate_limit' }));
+            return;
+          }
+          res.writeHead(201, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              id: 'pay_retry_date_past',
+              status: 'pending',
+              pix_code: '000201pixdate2',
+            }),
+          );
+        });
+        closers.push(mockPast.close);
+
+        const gwPast = new JuntosSeFazGateway({
+          baseUrl: mockPast.baseUrl,
+          token: secretToken,
+          retryDelaysMs: [1000, 1000],
+        });
+
+        const startedPast = Date.now();
+        const resPast = await gwPast.createPixPayment({
+          amountCents: 2990,
+          reference: 'order-retry-date-past',
+        });
+        const elapsedPastMs = Date.now() - startedPast;
+
+        expect(resPast.paymentId).toBe('pay_retry_date_past');
+        expect(mockPast.requests).toHaveLength(2);
+        expect(elapsedPastMs).toBeLessThan(300);
+
+        // 5c) Data distante no futuro -> teto de 2 s
+        let callsCap = 0;
+        const recordedCapDelays: number[] = [];
+        const mockCap = await startMockGateway((_req, res) => {
+          callsCap += 1;
+          if (callsCap === 1) {
+            const farFutureDate = new Date(Date.now() + 60_000).toUTCString();
+            res.writeHead(429, {
+              'Content-Type': 'application/json',
+              'Retry-After': farFutureDate,
+            });
+            res.end(JSON.stringify({ error: 'rate_limit' }));
+            return;
+          }
+          res.writeHead(201, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              id: 'pay_retry_date_cap',
+              status: 'pending',
+              pix_code: '000201pixdate3',
+            }),
+          );
+        });
+        closers.push(mockCap.close);
+
+        const gwCap = new JuntosSeFazGateway({
+          baseUrl: mockCap.baseUrl,
+          token: secretToken,
+          retryDelaysMs: [0, 0],
+          sleepFn: async (ms) => {
+            recordedCapDelays.push(ms);
+          },
+        });
+
+        const resCap = await gwCap.createPixPayment({
+          amountCents: 2990,
+          reference: 'order-retry-date-cap',
+        });
+        expect(resCap.paymentId).toBe('pay_retry_date_cap');
+        expect(recordedCapDelays).toEqual([2000]);
+      }
+
+      // 6) Conexão recusada (ECONNREFUSED) na 1ª tentativa e servidor disponível na 2ª
+      {
+        const closedUrl = await getClosedBaseUrl();
+        const port = Number(new URL(closedUrl).port);
+        let serverStarted = false;
+        const lateRequests: CapturedRequest[] = [];
+        const lateServer = http.createServer((req, res) => {
+          const chunks: Buffer[] = [];
+          req.on('data', (chunk: Buffer) => chunks.push(chunk));
+          req.on('end', () => {
+            lateRequests.push({
+              method: req.method,
+              url: req.url,
+              headers: req.headers,
+              body: Buffer.concat(chunks).toString('utf-8'),
+            });
+            res.writeHead(201, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                id: 'pay_retry_refused',
+                status: 'pending',
+                pix_code: '000201pixrefused',
+              }),
+            );
+          });
+        });
+
+        closers.push(
+          () =>
+            new Promise<void>((resolve) => {
+              if (!lateServer.listening) {
+                resolve();
+                return;
+              }
+              lateServer.closeAllConnections();
+              lateServer.close(() => resolve());
+            }),
+        );
+
+        const warnCalls: Array<{ message: string; meta: unknown }> = [];
+        const gw = new JuntosSeFazGateway({
+          baseUrl: closedUrl,
+          token: secretToken,
+          retryDelaysMs: [150, 300],
+          logger: {
+            info: () => {},
+            warn: (message, meta) => {
+              warnCalls.push({ message, meta });
+              if (!serverStarted) {
+                serverStarted = true;
+                lateServer.listen(port, '127.0.0.1');
+              }
+            },
+            error: () => {},
+          },
+        });
+
+        const result = await gw.createPixPayment({
+          amountCents: 1990,
+          reference: 'order-retry-refused',
+        });
+
+        expect(result.paymentId).toBe('pay_retry_refused');
+        expect(lateRequests).toHaveLength(1);
+        expect(JSON.parse(lateRequests[0].body).reference).toBe(
+          'order-retry-refused',
+        );
+        expect(
+          warnCalls.some((w) => JSON.stringify(w).includes('ECONNREFUSED')),
+        ).toBe(true);
+      }
+
+      // 7) Erro de DNS (ENOTFOUND / EAI_AGAIN): tenta de novo até 2 vezes e desiste com GatewayUnavailableError
+      for (const dnsCode of ['ENOTFOUND', 'EAI_AGAIN'] as const) {
+        const dnsErr = Object.assign(new TypeError('fetch failed'), {
+          cause: Object.assign(new Error(`getaddrinfo ${dnsCode}`), {
+            code: dnsCode,
+          }),
+        });
+        const fetchSpy = vi
+          .spyOn(globalThis, 'fetch')
+          .mockRejectedValue(dnsErr);
+
+        try {
+          const gw = new JuntosSeFazGateway({
+            baseUrl: 'http://gateway.invalid',
+            token: secretToken,
+            retryDelaysMs: [0, 0],
+          });
+
+          await expect(
+            gw.createPixPayment({
+              amountCents: 1990,
+              reference: `order-${dnsCode}`,
+            }),
+          ).rejects.toThrowError(GatewayUnavailableError);
+
+          expect(fetchSpy).toHaveBeenCalledTimes(3);
+        } finally {
+          fetchSpy.mockRestore();
+        }
+      }
+    },
+    15000,
+  );
+
+  it('GW-13 — Qualquer resposta 5xx (inclusive 503), timeout ou conexão cortada no meio: criar Pix não tenta de novo, porque o pagamento pode ter sido criado (evita cobrança duplicada)', async () => {
+    // 500, 502, 503 e 504: exatamente 1 requisição cada
+    for (const status of [500, 502, 503, 504]) {
+      const mock = await startMockGateway((_req, res) => {
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: `http_${status}` }));
+      });
+      closers.push(mock.close);
+
+      const gw = new JuntosSeFazGateway({
+        baseUrl: mock.baseUrl,
+        token: 'token-gw13',
+        retryDelaysMs: [0, 0],
+      });
+
+      await expect(
+        gw.createPixPayment({
+          amountCents: 2990,
+          reference: `order-no-retry-${status}`,
+        }),
+      ).rejects.toThrowError(GatewayUnavailableError);
+
+      expect(
+        mock.requests,
+        `status ${status} não pode repetir`,
+      ).toHaveLength(1);
+    }
+
+    // Timeout (AbortError): exatamente 1 requisição
+    const hangingMock = await startMockGateway((_req, _res) => {
+      // Não responde para disparar o AbortController
+    });
+    closers.push(hangingMock.close);
+
+    const gwTimeout = new JuntosSeFazGateway({
+      baseUrl: hangingMock.baseUrl,
+      token: 'token-gw13',
+      timeoutMs: 100,
+      retryDelaysMs: [0, 0],
+    });
+
+    await expect(
+      gwTimeout.createPixPayment({
+        amountCents: 2990,
+        reference: 'order-no-retry-timeout',
+      }),
+    ).rejects.toThrowError(GatewayUnavailableError);
+
+    expect(hangingMock.requests).toHaveLength(1);
+
+    // Conexão cortada no meio (socket encerrado depois de receber a requisição): exatamente 1 requisição
+    const droppedMock = await startMockGateway((req) => {
+      req.socket.destroy();
+    });
+    closers.push(droppedMock.close);
+
+    const gwDropped = new JuntosSeFazGateway({
+      baseUrl: droppedMock.baseUrl,
+      token: 'token-gw13',
+      retryDelaysMs: [0, 0],
+    });
+
+    await expect(
+      gwDropped.createPixPayment({
+        amountCents: 2990,
+        reference: 'order-no-retry-dropped',
+      }),
+    ).rejects.toThrowError(GatewayUnavailableError);
+
+    expect(droppedMock.requests).toHaveLength(1);
+  });
+
+  it('GW-14 — Estorno, aprovação, recusa e cancelamento num pagamento existente nunca são repetidos automaticamente', async () => {
+    // Estorno, aprovação e recusa com 503 ou 429 recebem exatamente 1 requisição cada
+    for (const status of [503, 429] as const) {
+      for (const action of ['refund', 'approve', 'decline'] as const) {
+        const mock = await startMockGateway((_req, res) => {
+          res.writeHead(status, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: `http_${status}` }));
+        });
+        closers.push(mock.close);
+
+        const gw = new JuntosSeFazGateway({
+          baseUrl: mock.baseUrl,
+          token: 'token-gw14',
+          retryDelaysMs: [0, 0],
+        });
+
+        const call =
+          action === 'refund'
+            ? gw.refundPayment(`pay_gw14_${status}`)
+            : action === 'approve'
+              ? gw.approvePayment(`pay_gw14_${status}`)
+              : gw.declinePayment(`pay_gw14_${status}`);
+
+        await expect(call).rejects.toThrowError(GatewayUnavailableError);
+        expect(
+          mock.requests,
+          `${action} com ${status} deve fazer 1 requisição só`,
+        ).toHaveLength(1);
+      }
+    }
+
+    // Estorno com conexão recusada também não repete
+    {
+      const warnCalls: unknown[] = [];
+      const closedUrl = await getClosedBaseUrl();
+      const gw = new JuntosSeFazGateway({
+        baseUrl: closedUrl,
+        token: 'token-gw14',
+        retryDelaysMs: [0, 0],
+        logger: {
+          info: () => {},
+          warn: (msg, meta) => warnCalls.push({ msg, meta }),
+          error: () => {},
+        },
+      });
+
+      await expect(gw.refundPayment('pay_gw14_refused')).rejects.toThrowError(
+        GatewayUnavailableError,
+      );
+      expect(warnCalls).toHaveLength(0);
     }
   });
 });

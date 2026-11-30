@@ -67,6 +67,9 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | GW-09 | Com o token real, criar um Pix na Juntos Se Faz staging devolve um `pix_code` (só roda se houver token) | e2e    |
 | GW-10 | Gateway que responde sucesso sem `id` ou sem `pix_code`, com JSON quebrado, ou que recusa a conexão vira erro "gateway indisponível" | unid. |
 | GW-11 | Gateway respondendo 400, 403 ou 404 vira "erro de integração" (não adianta tentar de novo) e fica registrado no log sem o token | unid. |
+| GW-12 | Criar Pix tenta de novo (até 2 novas tentativas, esperando 300 ms e depois 900 ms) só quando é certo que o gateway não processou: falha de conexão ou de DNS antes do envio, ou 429 (respeitando o `Retry-After`, em segundos ou em data, com teto de 2 s); a nova tentativa usa a mesma referência do pedido | unid. |
+| GW-13 | Qualquer resposta 5xx (inclusive 503), timeout ou conexão cortada no meio: criar Pix não tenta de novo, porque o pagamento pode ter sido criado (evita cobrança duplicada) | unid. |
+| GW-14 | Estorno, aprovação, recusa e cancelamento num pagamento existente nunca são repetidos automaticamente | unid. |
 
 ## PROD — Catálogo de produtos (tarefa #1)
 
