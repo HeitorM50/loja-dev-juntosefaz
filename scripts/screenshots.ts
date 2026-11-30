@@ -30,8 +30,18 @@ async function expectStatus(res: Awaited<ReturnType<APIRequestContext['post']>>,
   }
 }
 
-async function createOrder(request: APIRequestContext, slug: string): Promise<string> {
-  const res = await request.post('/api/orders', { data: { productSlug: slug } });
+async function createOrder(
+  request: APIRequestContext,
+  slug: string,
+  payerEmail: string,
+): Promise<string> {
+  const res = await request.post('/api/orders', {
+    data: {
+      productSlug: slug,
+      payer: { name: 'Heitor Demo', email: payerEmail },
+      acceptTerms: true,
+    },
+  });
   await expectStatus(res, 201);
   return ((await res.json()) as { order: { id: string } }).order.id;
 }
@@ -68,17 +78,22 @@ async function main(): Promise<void> {
     await shoot(page, 'cadastrar');
 
     // Usuário de demonstração (e-mail único por execução)
+    const demoEmail = `demo-${Date.now()}@lojadev.example`;
     const register = await page.request.post('/api/auth/register', {
       data: {
         name: 'Heitor Demo',
-        email: `demo-${Date.now()}@lojadev.example`,
+        email: demoEmail,
         password: 'senha-da-demo-123',
       },
     });
     await expectStatus(register, 201);
 
+    // Página do produto logado, com o formulário de checkout
+    await page.goto(`/produtos/${PRODUCT_SLUG}`);
+    await shoot(page, 'checkout');
+
     // Um pedido passando por aguardando → pago → estornado
-    const orderId = await createOrder(page.request, PRODUCT_SLUG);
+    const orderId = await createOrder(page.request, PRODUCT_SLUG, demoEmail);
     await page.goto(`/pedidos/${orderId}`);
     await page.getByAltText(/QR code Pix deste pedido/).waitFor();
     await shoot(page, 'pedido');
@@ -94,15 +109,15 @@ async function main(): Promise<void> {
     await shoot(page, 'pedido-estornado');
 
     // Um pedido cancelado antes de pagar
-    const canceladoId = await createOrder(page.request, EXTRA_SLUGS[1]);
+    const canceladoId = await createOrder(page.request, EXTRA_SLUGS[1], demoEmail);
     const cancel = await page.request.post(`/api/orders/${canceladoId}/cancel`);
     await expectStatus(cancel, 200);
     await page.goto(`/pedidos/${canceladoId}`);
     await shoot(page, 'pedido-cancelado');
 
     // "Meus pedidos" com status variados: cancelado, estornado, pago e aguardando
-    await approve(page.request, await createOrder(page.request, EXTRA_SLUGS[0]));
-    await createOrder(page.request, PRODUCT_SLUG);
+    await approve(page.request, await createOrder(page.request, EXTRA_SLUGS[0], demoEmail));
+    await createOrder(page.request, PRODUCT_SLUG, demoEmail);
     await page.goto('/pedidos');
     await shoot(page, 'meus-pedidos');
 

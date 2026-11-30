@@ -40,14 +40,85 @@
       </p>
 
       <% if (currentUser) { %>
-        <button
-          type="button"
-          class="btn btn-primary btn-lg btn-block"
-          data-action="buy-product"
+        <form
+          id="checkout-form"
+          class="form checkout-form"
+          method="post"
+          action="/api/orders"
+          data-checkout-form
           data-product-slug="<%= product.slug %>"
         >
-          Comprar com Pix
-        </button>
+          <div class="form-field">
+            <label class="form-label" for="payer-name">Nome do pagador</label>
+            <input
+              class="form-input"
+              id="payer-name"
+              name="payer.name"
+              type="text"
+              autocomplete="name"
+              placeholder="Nome completo"
+              value="<%= currentUser.name %>"
+              minlength="2"
+              maxlength="80"
+              aria-describedby="payer-name-error"
+              required
+            />
+            <p
+              id="payer-name-error"
+              class="field-error"
+              data-field-error="payer.name"
+              aria-live="polite"
+            ></p>
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="payer-email">E-mail do pagador</label>
+            <input
+              class="form-input"
+              id="payer-email"
+              name="payer.email"
+              type="email"
+              autocomplete="email"
+              placeholder="voce@exemplo.com"
+              value="<%= currentUser.email %>"
+              maxlength="254"
+              aria-describedby="payer-email-error"
+              required
+            />
+            <p
+              id="payer-email-error"
+              class="field-error"
+              data-field-error="payer.email"
+              aria-live="polite"
+            ></p>
+          </div>
+
+          <div class="form-field checkout-terms">
+            <div class="checkout-terms__row">
+              <input
+                class="checkout-terms__input"
+                id="accept-terms"
+                name="acceptTerms"
+                type="checkbox"
+                aria-describedby="accept-terms-error"
+                required
+              />
+              <label class="checkout-terms__label" for="accept-terms">
+                Li e aceito os <a href="/termos">termos</a>
+              </label>
+            </div>
+            <p
+              id="accept-terms-error"
+              class="field-error"
+              data-field-error="acceptTerms"
+              aria-live="polite"
+            ></p>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-lg btn-block">
+            Gerar Pix
+          </button>
+        </form>
       <% } else { %>
         <a
           class="btn btn-primary btn-lg btn-block"

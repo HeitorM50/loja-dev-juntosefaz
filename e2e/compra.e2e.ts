@@ -20,27 +20,38 @@ function statusBadge(page: Page) {
 }
 
 // Cadastro pela API, no mesmo contexto do navegador (o cookie de sessão fica valendo para a página)
-async function registerViaApi(request: APIRequestContext, tag: string): Promise<void> {
+async function registerViaApi(request: APIRequestContext, tag: string): Promise<string> {
+  const email = uniqueEmail(tag);
   const res = await request.post('/api/auth/register', {
-    data: { name: 'Cliente E2E', email: uniqueEmail(tag), password: PASSWORD },
+    data: { name: 'Cliente E2E', email, password: PASSWORD },
   });
   expect(res.status(), await res.text()).toBe(201);
+  return email;
 }
 
 test('E2E-01 — Um visitante se cadastra, compra, vê o QR, simula o pagamento aprovado, vê o status virar "Pago" sozinho e baixa o arquivo', async ({
   page,
   context,
 }) => {
+  const email = uniqueEmail('compra');
+
   // Cadastro pela tela, voltando para o produto
   await page.goto(`/cadastrar?voltar=/produtos/${PRODUCT_SLUG}`);
   await page.getByLabel('Nome').fill('Cliente E2E');
-  await page.getByLabel('E-mail').fill(uniqueEmail('compra'));
+  await page.getByLabel('E-mail').fill(email);
   await page.getByLabel('Senha').fill(PASSWORD);
   await page.getByRole('button', { name: /Criar conta/ }).click();
   await expect(page).toHaveURL(new RegExp(`/produtos/${PRODUCT_SLUG}$`));
 
-  // Compra: cria o Pix no staging e cai na tela do pedido
-  await page.getByRole('button', { name: 'Comprar com Pix' }).click();
+  // Compra: preenche o formulário de checkout, marca o aceite e gera o Pix no staging
+  const payerName = page.getByLabel('Nome do pagador');
+  const payerEmail = page.getByLabel('E-mail do pagador');
+  await expect(payerName).toHaveValue('Cliente E2E');
+  await expect(payerEmail).toHaveValue(email);
+  await payerName.fill('Cliente Pagador E2E');
+  await payerEmail.fill(email);
+  await page.getByLabel(/Li e aceito os termos/i).check();
+  await page.getByRole('button', { name: 'Gerar Pix' }).click();
   await expect(page).toHaveURL(/\/pedidos\/[0-9a-f-]{36}$/);
   await expect(statusBadge(page)).toHaveText('Aguardando pagamento');
 
@@ -83,9 +94,13 @@ test('E2E-02 — Um pedido pago é estornado, o selo vira "Estornado" e o downlo
   page,
 }) => {
   // Preparação pela API (o fluxo de compra pela tela já é coberto no E2E-01)
-  await registerViaApi(page.request, 'estorno');
+  const email = await registerViaApi(page.request, 'estorno');
   const created = await page.request.post('/api/orders', {
-    data: { productSlug: PRODUCT_SLUG },
+    data: {
+      productSlug: PRODUCT_SLUG,
+      payer: { name: 'Cliente E2E', email },
+      acceptTerms: true,
+    },
   });
   expect(created.status(), await created.text()).toBe(201);
   const { order } = (await created.json()) as { order: { id: string } };
@@ -135,9 +150,16 @@ test('E2E-03 — Na tela de login, o botão "entrar como demo" entra na conta de
     await dialog.dismiss();
   });
 
-  await page.goto(`/produtos/${PRODUCT_SLUG}`);
-  await page.getByRole('button', { name: 'Comprar com Pix' }).click();
-  await expect(page).toHaveURL(/\/pedidos\/[0-9a-f-]{36}$/);
+  const created = await page.request.post('/api/orders', {
+    data: {
+      productSlug: PRODUCT_SLUG,
+      payer: { name: 'Conta Demo', email: 'demo@lojadev.duckdns.org' },
+      acceptTerms: true,
+    },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { order } = (await created.json()) as { order: { id: string } };
+  await page.goto(`/pedidos/${order.id}`);
   await expect(statusBadge(page)).toHaveText('Aguardando pagamento');
   await expect(page.getByAltText(/QR code Pix deste pedido/)).toBeVisible();
 

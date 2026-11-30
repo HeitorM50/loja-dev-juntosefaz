@@ -142,6 +142,13 @@ pagesRouter.get('/produtos/:slug', async (req, res, next) => {
   }
 });
 
+// Termos de uso da loja de demonstração (UI-24)
+pagesRouter.get('/termos', (req, res, next) => {
+  renderPage(req, res, next, 'termos', {
+    title: 'Termos de uso — Loja Dev',
+  });
+});
+
 // Entrar (UI-03, UI-04, DEMO-02)
 pagesRouter.get('/entrar', (req, res, next) => {
   const voltar = sanitizarVoltar(req.query.voltar);

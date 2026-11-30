@@ -26,9 +26,15 @@ const publicOrderProductSelect = {
   title: true,
 } as const;
 
+export interface OrderPayerInput {
+  name: string;
+  email: string;
+}
+
 export interface CreateOrderParams {
   userId: string;
   productSlug: string;
+  payer: OrderPayerInput;
   db: PrismaClient;
   gateway: PaymentGateway;
 }
@@ -36,6 +42,7 @@ export interface CreateOrderParams {
 export async function createOrder({
   userId,
   productSlug,
+  payer,
   db,
   gateway,
 }: CreateOrderParams): Promise<SerializedOrder> {
@@ -54,6 +61,8 @@ export async function createOrder({
       productId: product.id,
       amountCents: product.priceCents,
       status: 'pending',
+      payerName: payer.name,
+      payerEmail: payer.email,
     },
     include: {
       product: { select: publicOrderProductSelect },
@@ -66,6 +75,10 @@ export async function createOrder({
       amountCents: product.priceCents,
       reference: createdOrder.id,
       description: product.title,
+      payer: {
+        name: payer.name,
+        email: payer.email,
+      },
     });
   } catch (err) {
     // Registra a falha sem vazar credenciais e marca o pedido como "failed" via máquina de estados

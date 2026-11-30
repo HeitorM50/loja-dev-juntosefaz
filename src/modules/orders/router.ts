@@ -39,12 +39,13 @@ function getGateway(req: Request): PaymentGateway {
 export const ordersRouter = Router();
 
 ordersRouter.post('/', requireAuth, createOrderRateLimiter, async (req, res) => {
-  const { productSlug } = createOrderBodySchema.parse(req.body ?? {});
+  const { productSlug, payer } = createOrderBodySchema.parse(req.body ?? {});
   const userId = req.session.userId!;
 
   const order = await createOrder({
     userId,
     productSlug,
+    payer,
     db: getPrisma(req),
     gateway: getGateway(req),
   });

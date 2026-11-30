@@ -234,7 +234,7 @@ paths:
   /api/orders:
     post:
       summary: Criação de um novo pedido
-      description: Registra um pedido de compra para o produto especificado. O valor é consultado diretamente no banco de dados e uma cobrança Pix é gerada no gateway Juntos Se Faz.
+      description: Registra um pedido de compra para o produto especificado com os dados do pagador e o aceite dos termos. O valor é consultado diretamente no banco de dados e uma cobrança Pix é gerada no gateway Juntos Se Faz com o nome e o e-mail do pagador.
       security:
         - sessionCookie: []
       requestBody:
@@ -245,7 +245,7 @@ paths:
               $ref: '#/components/schemas/CreateOrderInput'
       responses:
         '201':
-          description: Pedido criado com status pending e código Pix gerado
+          description: Pedido criado com status pending, código Pix gerado e dados do pagador salvos
           content:
             application/json:
               schema:
@@ -256,7 +256,22 @@ paths:
                 required:
                   - order
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Erro de validação no corpo da compra (ex. `payer.name`, `payer.email`, `acceptTerms`, `productSlug`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Dados inválidos
+                  details:
+                    - field: "payer.name"
+                      message: "Deve ter pelo menos 2 caracteres"
+                    - field: "payer.email"
+                      message: "E-mail inválido"
+                    - field: "acceptTerms"
+                      message: "Você precisa aceitar os termos para continuar"
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '404':
@@ -736,6 +751,21 @@ components:
           nullable: true
           example: "00020126580014br.gov.bcb.pix0136123e4567-e89b-12d3-a456-426614174000520400005303986540597.005802BR5913Loja Dev6008Brasilia62070503***6304ABCD"
           description: Código Pix copia-e-cola gerado pelo gateway
+        payer:
+          type: object
+          nullable: true
+          description: Dados do pagador informados no checkout (nulo para pedidos antigos)
+          properties:
+            name:
+              type: string
+              example: "Maria da Silva"
+            email:
+              type: string
+              format: email
+              example: "maria.silva@exemplo.com.br"
+          required:
+            - name
+            - email
         product:
           $ref: '#/components/schemas/OrderProductSummary'
         createdAt:
@@ -750,6 +780,7 @@ components:
         - id
         - status
         - amountCents
+        - payer
         - product
         - createdAt
         - updatedAt
@@ -797,8 +828,35 @@ components:
           type: string
           example: "starter-saas"
           description: Slug do produto a ser adquirido
+        payer:
+          type: object
+          description: Dados do pagador enviados ao gateway e guardados no pedido
+          properties:
+            name:
+              type: string
+              minLength: 2
+              maxLength: 80
+              example: "Maria da Silva"
+              description: Nome do pagador (2 a 80 caracteres após trim)
+            email:
+              type: string
+              format: email
+              maxLength: 254
+              example: "maria.silva@exemplo.com.br"
+              description: E-mail válido do pagador (normalizado com trim e minúsculas)
+          required:
+            - name
+            - email
+        acceptTerms:
+          type: boolean
+          enum:
+            - true
+          example: true
+          description: Aceite obrigatório dos termos de uso (deve ser literal true)
       required:
         - productSlug
+        - payer
+        - acceptTerms
 
     SimulationInput:
       type: object

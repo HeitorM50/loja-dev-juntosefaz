@@ -139,6 +139,9 @@ export class JuntosSeFazGateway implements PaymentGateway {
       method: 'pix',
       reference: input.reference,
       ...(input.description ? { description: input.description } : {}),
+      ...(input.payer
+        ? { name: input.payer.name, email: input.payer.email }
+        : {}),
     };
 
     const data = await this.requestJson('/payments', payload, true);

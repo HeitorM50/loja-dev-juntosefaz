@@ -16,6 +16,23 @@ import { loginComo } from '../helpers/auth';
 import { limparBanco } from '../helpers/db';
 import { criarPedido, criarProduto, criarUsuario } from '../helpers/factories';
 
+const DEFAULT_PAYER = {
+  name: 'Cliente Teste',
+  email: 'cliente@teste.dev',
+};
+
+function checkoutBody(
+  productSlug: unknown,
+  extras: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    productSlug,
+    payer: DEFAULT_PAYER,
+    acceptTerms: true,
+    ...extras,
+  };
+}
+
 describe('PED — Pedidos e pagamentos', () => {
   beforeEach(async () => {
     await limparBanco();
@@ -46,7 +63,7 @@ describe('PED — Pedidos e pagamentos', () => {
 
     const res = await agent
       .post('/api/orders')
-      .send({ productSlug: product.slug });
+      .send(checkoutBody(product.slug));
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
@@ -55,6 +72,7 @@ describe('PED — Pedidos e pagamentos', () => {
         status: 'pending',
         amountCents: 2990,
         pixCode: '00020126580014br.gov.bcb.pix_pedido_01',
+        payer: DEFAULT_PAYER,
         product: {
           slug: 'guia-git-iniciantes',
           title: 'Guia de Git para iniciantes',
@@ -72,6 +90,7 @@ describe('PED — Pedidos e pagamentos', () => {
       args: expect.objectContaining({
         amountCents: 2990,
         reference: res.body.order.id,
+        payer: DEFAULT_PAYER,
       }),
     });
 
@@ -84,6 +103,8 @@ describe('PED — Pedidos e pagamentos', () => {
     expect(saved.status).toBe('pending');
     expect(saved.gatewayPaymentId).toBe('pay_pix_001');
     expect(saved.pixCode).toBe('00020126580014br.gov.bcb.pix_pedido_01');
+    expect(saved.payerName).toBe(DEFAULT_PAYER.name);
+    expect(saved.payerEmail).toBe(DEFAULT_PAYER.email);
   });
 
   it('PED-02 — Mandar um preço no corpo da compra é ignorado: vale o preço do banco', async () => {
@@ -98,13 +119,14 @@ describe('PED — Pedidos e pagamentos', () => {
     const agent = request.agent(app);
     await loginComo(agent, user);
 
-    const res = await agent.post('/api/orders').send({
-      productSlug: product.slug,
-      amount: 1,
-      price: 1,
-      amountCents: 100,
-      priceCents: 100,
-    });
+    const res = await agent.post('/api/orders').send(
+      checkoutBody(product.slug, {
+        amount: 1,
+        price: 1,
+        amountCents: 100,
+        priceCents: 100,
+      }),
+    );
 
     expect(res.status).toBe(201);
     expect(res.body.order.amountCents).toBe(4990);
@@ -135,7 +157,7 @@ describe('PED — Pedidos e pagamentos', () => {
 
     const missing = await agent
       .post('/api/orders')
-      .send({ productSlug: 'nao-existe' });
+      .send(checkoutBody('nao-existe'));
     expect(missing.status).toBe(404);
     expect(missing.body).toEqual({
       error: {
@@ -146,7 +168,7 @@ describe('PED — Pedidos e pagamentos', () => {
 
     const inactive = await agent
       .post('/api/orders')
-      .send({ productSlug: 'produto-inativo' });
+      .send(checkoutBody('produto-inativo'));
     expect(inactive.status).toBe(404);
     expect(inactive.body.error.code).toBe('NOT_FOUND');
 
@@ -173,14 +195,14 @@ describe('PED — Pedidos e pagamentos', () => {
 
     const blankSlug = await agent
       .post('/api/orders')
-      .send({ productSlug: '   ' });
+      .send(checkoutBody('   '));
     expect(blankSlug.status).toBe(400);
     expect(blankSlug.body.error.code).toBe('VALIDATION_ERROR');
 
     for (const invalidSlug of [123, true, ['guia-git'], { slug: 'a' }, null]) {
       const nonStringRes = await agent
         .post('/api/orders')
-        .send({ productSlug: invalidSlug });
+        .send(checkoutBody(invalidSlug));
       expect(nonStringRes.status).toBe(400);
       expect(nonStringRes.body.error.code).toBe('VALIDATION_ERROR');
     }
@@ -194,7 +216,7 @@ describe('PED — Pedidos e pagamentos', () => {
 
     const res = await request(app)
       .post('/api/orders')
-      .send({ productSlug: product.slug });
+      .send(checkoutBody(product.slug));
 
     expect(res.status).toBe(401);
     expect(res.body).toEqual({
@@ -227,7 +249,7 @@ describe('PED — Pedidos e pagamentos', () => {
 
     const res = await agent
       .post('/api/orders')
-      .send({ productSlug: product.slug });
+      .send(checkoutBody(product.slug));
 
     expect(res.status).toBe(502);
     expect(res.body).toEqual({
@@ -269,7 +291,7 @@ describe('PED — Pedidos e pagamentos', () => {
 
     const res = await agent
       .post('/api/orders')
-      .send({ productSlug: product.slug });
+      .send(checkoutBody(product.slug));
 
     expect(res.status).toBe(502);
     expect(res.body).toEqual({
@@ -315,6 +337,7 @@ describe('PED — Pedidos e pagamentos', () => {
         status: 'approved',
         amountCents: 2990,
         pixCode: order.pixCode,
+        payer: null,
         product: {
           slug: 'guia-git-iniciantes',
           title: 'Guia de Git para iniciantes',
@@ -635,7 +658,7 @@ describe('PED — Pedidos e pagamentos', () => {
     // Fluxo 1: criação -> aprovação (webhook) -> estorno (api)
     const createRes = await agent
       .post('/api/orders')
-      .send({ productSlug: product.slug });
+      .send(checkoutBody(product.slug));
     expect(createRes.status).toBe(201);
     const orderId = createRes.body.order.id as string;
 
@@ -668,7 +691,7 @@ describe('PED — Pedidos e pagamentos', () => {
     gateway.failNext(new GatewayUnavailableError('Timeout no gateway'));
     const failRes = await agent
       .post('/api/orders')
-      .send({ productSlug: product.slug });
+      .send(checkoutBody(product.slug));
     expect(failRes.status).toBe(502);
 
     const failedOrder = await prisma.order.findFirstOrThrow({
@@ -952,7 +975,7 @@ describe('PED — Pedidos e pagamentos', () => {
 
       const res = await agent
         .post('/api/orders')
-        .send({ productSlug: product.slug });
+        .send(checkoutBody(product.slug));
 
       expect(res.status).toBe(500);
       expect(res.body).toEqual({
@@ -997,13 +1020,13 @@ describe('PED — Pedidos e pagamentos', () => {
     for (let i = 0; i < 20; i += 1) {
       const res = await agent
         .post('/api/orders')
-        .send({ productSlug: product.slug });
+        .send(checkoutBody(product.slug));
       expect(res.status, `compra #${i + 1}`).toBe(201);
     }
 
     const blocked = await agent
       .post('/api/orders')
-      .send({ productSlug: product.slug });
+      .send(checkoutBody(product.slug));
     expect(blocked.status).toBe(429);
     expect(blocked.body).toEqual({
       error: {
@@ -1017,7 +1040,7 @@ describe('PED — Pedidos e pagamentos', () => {
     await loginComo(otherAgent, otherUser);
     const otherRes = await otherAgent
       .post('/api/orders')
-      .send({ productSlug: product.slug });
+      .send(checkoutBody(product.slug));
     expect(otherRes.status).toBe(201);
   });
 
@@ -1059,6 +1082,7 @@ describe('PED — Pedidos e pagamentos', () => {
         status: 'cancelled',
         amountCents: 2990,
         pixCode: order.pixCode,
+        payer: null,
         product: {
           slug: 'guia-cancelamento',
           title: 'Guia de Cancelamento',
@@ -1306,4 +1330,223 @@ describe('PED — Pedidos e pagamentos', () => {
     },
     15000,
   );
+
+  it('PED-33 — A compra exige nome do pagador, e-mail válido e o aceite dos termos; faltando algum, responde 400 dizendo qual campo', async () => {
+    const user = await criarUsuario();
+    const product = await criarProduto({ slug: 'guia-checkout-validacao' });
+    const { app, gateway } = createTestApp();
+    const agent = request.agent(app);
+    await loginComo(agent, user);
+
+    const invalidCases: Array<{
+      label: string;
+      body: Record<string, unknown>;
+      expectedFields: string[];
+    }> = [
+      {
+        label: 'sem payer',
+        body: { productSlug: product.slug, acceptTerms: true },
+        expectedFields: ['payer'],
+      },
+      {
+        label: 'nome vazio após trim',
+        body: {
+          productSlug: product.slug,
+          payer: { name: '   ', email: 'maria@exemplo.com' },
+          acceptTerms: true,
+        },
+        expectedFields: ['payer.name'],
+      },
+      {
+        label: 'nome com menos de 2 caracteres',
+        body: {
+          productSlug: product.slug,
+          payer: { name: ' A ', email: 'maria@exemplo.com' },
+          acceptTerms: true,
+        },
+        expectedFields: ['payer.name'],
+      },
+      {
+        label: 'nome acima de 80 caracteres',
+        body: {
+          productSlug: product.slug,
+          payer: { name: 'A'.repeat(81), email: 'maria@exemplo.com' },
+          acceptTerms: true,
+        },
+        expectedFields: ['payer.name'],
+      },
+      {
+        label: 'e-mail inválido',
+        body: {
+          productSlug: product.slug,
+          payer: { name: 'Maria Silva', email: 'nao-e-um-email' },
+          acceptTerms: true,
+        },
+        expectedFields: ['payer.email'],
+      },
+      {
+        label: 'e-mail acima de 254 caracteres',
+        body: {
+          productSlug: product.slug,
+          payer: {
+            name: 'Maria Silva',
+            email: `${'a'.repeat(246)}@teste.com`,
+          },
+          acceptTerms: true,
+        },
+        expectedFields: ['payer.email'],
+      },
+      {
+        label: 'acceptTerms ausente',
+        body: {
+          productSlug: product.slug,
+          payer: { name: 'Maria Silva', email: 'maria@exemplo.com' },
+        },
+        expectedFields: ['acceptTerms'],
+      },
+      {
+        label: 'acceptTerms false',
+        body: {
+          productSlug: product.slug,
+          payer: { name: 'Maria Silva', email: 'maria@exemplo.com' },
+          acceptTerms: false,
+        },
+        expectedFields: ['acceptTerms'],
+      },
+      {
+        label: 'acceptTerms como string "true"',
+        body: {
+          productSlug: product.slug,
+          payer: { name: 'Maria Silva', email: 'maria@exemplo.com' },
+          acceptTerms: 'true',
+        },
+        expectedFields: ['acceptTerms'],
+      },
+      {
+        label: 'todos os campos do checkout inválidos',
+        body: {
+          productSlug: product.slug,
+          payer: { name: ' ', email: 'invalido' },
+          acceptTerms: false,
+        },
+        expectedFields: ['payer.name', 'payer.email', 'acceptTerms'],
+      },
+    ];
+
+    for (const testCase of invalidCases) {
+      const res = await agent.post('/api/orders').send(testCase.body);
+      expect(res.status, testCase.label).toBe(400);
+      expect(res.body.error.code, testCase.label).toBe('VALIDATION_ERROR');
+      const returnedFields = (
+        res.body.error.details as Array<{ field: string; message: string }>
+      ).map((d) => d.field);
+      for (const expectedField of testCase.expectedFields) {
+        expect(returnedFields, testCase.label).toContain(expectedField);
+      }
+    }
+
+    expect(gateway.calls).toHaveLength(0);
+    const savedOrders = await prisma.order.findMany({
+      where: { userId: user.id },
+    });
+    expect(savedOrders).toHaveLength(0);
+  });
+
+  it('PED-34 — O nome e o e-mail do pagador vão para o gateway e ficam guardados no pedido', async () => {
+    const owner = await criarUsuario({
+      name: 'Conta Original',
+      email: 'conta@exemplo.com',
+    });
+    const otherUser = await criarUsuario({
+      name: 'Outro Cliente',
+      email: 'outro@exemplo.com',
+    });
+    const product = await criarProduto({
+      slug: 'guia-checkout-payer',
+      title: 'Guia de Checkout',
+      priceCents: 3990,
+    });
+    const legacyOrder = await criarPedido({
+      userId: owner.id,
+      productId: product.id,
+      status: 'approved',
+    });
+
+    const { app, gateway } = createTestApp();
+    const agent = request.agent(app);
+    await loginComo(agent, owner);
+
+    const createRes = await agent.post('/api/orders').send({
+      productSlug: product.slug,
+      payer: {
+        name: '  Maria da Silva  ',
+        email: '  Maria.Silva@Exemplo.COM  ',
+      },
+      acceptTerms: true,
+    });
+
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.order.payer).toEqual({
+      name: 'Maria da Silva',
+      email: 'maria.silva@exemplo.com',
+    });
+
+    // Gateway recebeu o pagador normalizado
+    expect(gateway.calls).toHaveLength(1);
+    expect(gateway.calls[0]).toEqual({
+      method: 'createPixPayment',
+      args: expect.objectContaining({
+        amountCents: 3990,
+        reference: createRes.body.order.id,
+        payer: {
+          name: 'Maria da Silva',
+          email: 'maria.silva@exemplo.com',
+        },
+      }),
+    });
+
+    // Banco guardou payer_name e payer_email normalizados
+    const saved = await prisma.order.findUniqueOrThrow({
+      where: { id: createRes.body.order.id },
+    });
+    expect(saved.payerName).toBe('Maria da Silva');
+    expect(saved.payerEmail).toBe('maria.silva@exemplo.com');
+
+    // GET /api/orders/:id e GET /api/orders devolvem payer no pedido novo e null no antigo
+    const detailRes = await agent.get(`/api/orders/${createRes.body.order.id}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.order.payer).toEqual({
+      name: 'Maria da Silva',
+      email: 'maria.silva@exemplo.com',
+    });
+
+    const legacyDetailRes = await agent.get(`/api/orders/${legacyOrder.id}`);
+    expect(legacyDetailRes.status).toBe(200);
+    expect(legacyDetailRes.body.order.payer).toBeNull();
+
+    const listRes = await agent.get('/api/orders');
+    expect(listRes.status).toBe(200);
+    const listedNew = (
+      listRes.body.orders as Array<{ id: string; payer: unknown }>
+    ).find((item) => item.id === createRes.body.order.id);
+    const listedLegacy = (
+      listRes.body.orders as Array<{ id: string; payer: unknown }>
+    ).find((item) => item.id === legacyOrder.id);
+    expect(listedNew?.payer).toEqual({
+      name: 'Maria da Silva',
+      email: 'maria.silva@exemplo.com',
+    });
+    expect(listedLegacy?.payer).toBeNull();
+
+    // Outro usuário não vê pedidos nem dados do pagador
+    const otherAgent = request.agent(app);
+    await loginComo(otherAgent, otherUser);
+    const otherListRes = await otherAgent.get('/api/orders');
+    expect(otherListRes.status).toBe(200);
+    expect(otherListRes.body.orders).toHaveLength(0);
+    const otherDetailRes = await otherAgent.get(
+      `/api/orders/${createRes.body.order.id}`,
+    );
+    expect(otherDetailRes.status).toBe(404);
+  });
 });
