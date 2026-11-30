@@ -59,6 +59,7 @@ export interface CreateOrderInput {
   amountCents?: number;
   gatewayPaymentId?: string | null;
   pixCode?: string | null;
+  createdAt?: Date;
 }
 
 export async function criarPedido(input: CreateOrderInput = {}): Promise<Order> {
@@ -81,6 +82,7 @@ export async function criarPedido(input: CreateOrderInput = {}): Promise<Order> 
         input.pixCode === undefined
           ? `00020126360014br.gov.bcb.pix${nextId()}`
           : input.pixCode,
+      ...(input.createdAt ? { createdAt: input.createdAt } : {}),
     },
   });
 }

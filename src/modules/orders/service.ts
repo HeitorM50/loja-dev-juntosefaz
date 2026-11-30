@@ -1,7 +1,7 @@
 import { constants as fsConstants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { PrismaClient } from '@prisma/client';
+import type { OrderStatus, PrismaClient } from '@prisma/client';
 import { canTransition } from '../../domain/payment-status';
 import {
   InvalidTransitionError,
@@ -13,9 +13,11 @@ import type {
   PaymentGateway,
   PixPaymentResult,
 } from '../../gateway/types';
-import { logger } from '../../logger';
+import { logger, maskSecrets } from '../../logger';
 import { transicionarPedido } from '../../services/order-status';
 import {
+  calcularExpiracaoPix,
+  DEFAULT_PIX_EXPIRATION_MINUTES,
   serializeOrder,
   serializeOrderWithHistory,
   type SerializedOrder,
@@ -37,6 +39,129 @@ export interface CreateOrderParams {
   payer: OrderPayerInput;
   db: PrismaClient;
   gateway: PaymentGateway;
+  expirationMinutes?: number;
+}
+
+export interface ExpireCandidateOrder {
+  id: string;
+  status: OrderStatus;
+  createdAt: Date;
+}
+
+export interface ExpireIfDueOptions {
+  db: PrismaClient;
+  gateway: PaymentGateway;
+  expirationMinutes?: number;
+  now?: Date | (() => Date);
+  secrets?: string[];
+}
+
+export function isPixExpired(
+  order: Pick<ExpireCandidateOrder, 'status' | 'createdAt'>,
+  expirationMinutes: number = DEFAULT_PIX_EXPIRATION_MINUTES,
+  now: Date = new Date(),
+): boolean {
+  if (order.status !== 'pending') {
+    return false;
+  }
+  return (
+    calcularExpiracaoPix(order.createdAt, expirationMinutes).getTime() <
+    now.getTime()
+  );
+}
+
+// Expira um Pix aguardando cujo prazo já venceu (D44), reutilizada nas consultas da API e das telas.
+// Usa a mesma trava por pedido das demais ações; se ocupada, não retorna 409 e devolve o pedido como está.
+export async function expirarSeVencido(
+  order: ExpireCandidateOrder,
+  options: ExpireIfDueOptions,
+): Promise<boolean> {
+  const expirationMinutes =
+    options.expirationMinutes ?? DEFAULT_PIX_EXPIRATION_MINUTES;
+  const resolvedNow =
+    typeof options.now === 'function'
+      ? options.now()
+      : (options.now ?? new Date());
+
+  if (!isPixExpired(order, expirationMinutes, resolvedNow)) {
+    return false;
+  }
+
+  return options.db.$transaction(
+    async (tx) => {
+      const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock(hashtext(${'order-action:' + order.id})) AS locked`;
+
+      if (!locked) {
+        return false;
+      }
+
+      const current = await tx.order.findUnique({
+        where: { id: order.id },
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          gatewayPaymentId: true,
+        },
+      });
+
+      if (!current) {
+        return false;
+      }
+
+      if (current.status !== 'pending') {
+        return current.status !== order.status;
+      }
+
+      if (!isPixExpired(current, expirationMinutes, resolvedNow)) {
+        return false;
+      }
+
+      if (!current.gatewayPaymentId) {
+        logger.error('Pedido pendente vencido sem gatewayPaymentId ao expirar', {
+          orderId: current.id,
+        });
+        return false;
+      }
+
+      try {
+        await options.gateway.expirePayment(current.gatewayPaymentId);
+      } catch (err) {
+        // Se o gateway falhar, o pedido continua aguardando para nova tentativa na próxima consulta
+        const secrets = options.secrets ?? [];
+        const safeError =
+          err instanceof Error
+            ? { name: err.name, message: maskSecrets(err.message, secrets) }
+            : maskSecrets(String(err), secrets);
+        logger.error('Falha ao expirar pagamento Pix no gateway', {
+          orderId: current.id,
+          error: safeError,
+        });
+        return false;
+      }
+
+      try {
+        const { changed } = await transicionarPedido(
+          current.id,
+          'expired',
+          'gateway',
+          tx,
+        );
+        return changed;
+      } catch (err) {
+        if (err instanceof InvalidTransitionError) {
+          logger.warn(
+            'Status do pedido mudou antes de concluir a expiração do Pix',
+            { orderId: current.id },
+          );
+          return true;
+        }
+        throw err;
+      }
+    },
+    { timeout: 20000 },
+  );
 }
 
 export async function createOrder({
@@ -45,6 +170,7 @@ export async function createOrder({
   payer,
   db,
   gateway,
+  expirationMinutes = DEFAULT_PIX_EXPIRATION_MINUTES,
 }: CreateOrderParams): Promise<SerializedOrder> {
   const product = await db.product.findFirst({
     where: { slug: productSlug, active: true },
@@ -103,7 +229,7 @@ export async function createOrder({
       },
     });
 
-    return serializeOrder(updatedOrder);
+    return serializeOrder(updatedOrder, expirationMinutes);
   } catch (err) {
     // Pix já criado no gateway: não marca como "failed" e registra IDs para conciliação
     logger.error('Pix criado no gateway mas falhou ao salvar no banco', {
@@ -115,40 +241,94 @@ export async function createOrder({
   }
 }
 
+export interface ReadOrderOptions {
+  gateway: PaymentGateway;
+  expirationMinutes?: number;
+  now?: Date | (() => Date);
+  secrets?: string[];
+}
+
 export async function listUserOrders(
   userId: string,
   db: PrismaClient,
+  options?: ReadOrderOptions,
 ): Promise<SerializedOrder[]> {
-  const orders = await db.order.findMany({
-    where: { userId },
-    include: {
-      product: { select: publicOrderProductSelect },
-    },
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-  });
+  const expirationMinutes =
+    options?.expirationMinutes ?? DEFAULT_PIX_EXPIRATION_MINUTES;
 
-  return orders.map(serializeOrder);
+  const findOrders = () =>
+    db.order.findMany({
+      where: { userId },
+      include: {
+        product: { select: publicOrderProductSelect },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+
+  let orders = await findOrders();
+
+  if (options) {
+    let anyChanged = false;
+    // Processa em sequência para não esgotar o pool de conexões em listas com vários Pix vencidos
+    for (const order of orders) {
+      const changed = await expirarSeVencido(order, {
+        db,
+        gateway: options.gateway,
+        expirationMinutes,
+        now: options.now,
+        secrets: options.secrets,
+      });
+      if (changed) {
+        anyChanged = true;
+      }
+    }
+    if (anyChanged) {
+      orders = await findOrders();
+    }
+  }
+
+  return orders.map((order) => serializeOrder(order, expirationMinutes));
 }
 
 export async function getUserOrderById(
   userId: string,
   orderId: string,
   db: PrismaClient,
+  options?: ReadOrderOptions,
 ): Promise<SerializedOrder> {
-  const order = await db.order.findFirst({
-    where: { id: orderId, userId },
-    include: {
-      product: { select: publicOrderProductSelect },
-      events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-    },
-  });
+  const expirationMinutes =
+    options?.expirationMinutes ?? DEFAULT_PIX_EXPIRATION_MINUTES;
+
+  const findOrder = () =>
+    db.order.findFirst({
+      where: { id: orderId, userId },
+      include: {
+        product: { select: publicOrderProductSelect },
+        events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      },
+    });
+
+  let order = await findOrder();
 
   // Pedido inexistente ou de outro usuário responde 404 para não revelar existência
   if (!order) {
     throw new NotFoundError('Pedido não encontrado');
   }
 
-  return serializeOrderWithHistory(order);
+  if (options) {
+    const changed = await expirarSeVencido(order, {
+      db,
+      gateway: options.gateway,
+      expirationMinutes,
+      now: options.now,
+      secrets: options.secrets,
+    });
+    if (changed) {
+      order = (await findOrder()) ?? order;
+    }
+  }
+
+  return serializeOrderWithHistory(order, expirationMinutes);
 }
 
 export async function refundUserOrder(
@@ -219,7 +399,7 @@ export async function refundUserOrder(
         order.id,
         'refunded',
         'api',
-        db,
+        tx,
       );
 
       return serializeOrder({
@@ -296,7 +476,7 @@ export async function cancelUserOrder(
         order.id,
         'cancelled',
         'api',
-        db,
+        tx,
       );
 
       return serializeOrder({

@@ -1,8 +1,10 @@
+import { createHmac } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { PrismaClient } from '@prisma/client';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
+import { parseEnv } from '../../src/config/env';
 import { prisma } from '../../src/db/prisma';
 import { FakeGateway } from '../../src/gateway/fake';
 import {
@@ -72,6 +74,7 @@ describe('PED — Pedidos e pagamentos', () => {
         status: 'pending',
         amountCents: 2990,
         pixCode: '00020126580014br.gov.bcb.pix_pedido_01',
+        expiresAt: expect.any(String),
         payer: DEFAULT_PAYER,
         product: {
           slug: 'guia-git-iniciantes',
@@ -337,6 +340,7 @@ describe('PED — Pedidos e pagamentos', () => {
         status: 'approved',
         amountCents: 2990,
         pixCode: order.pixCode,
+        expiresAt: null,
         payer: null,
         product: {
           slug: 'guia-git-iniciantes',
@@ -1082,6 +1086,7 @@ describe('PED — Pedidos e pagamentos', () => {
         status: 'cancelled',
         amountCents: 2990,
         pixCode: order.pixCode,
+        expiresAt: null,
         payer: null,
         product: {
           slug: 'guia-cancelamento',
@@ -1549,4 +1554,394 @@ describe('PED — Pedidos e pagamentos', () => {
     );
     expect(otherDetailRes.status).toBe(404);
   });
+
+  it('PED-35 — Um pedido aguardando há mais de 30 minutos vira "expirado" ao ser consultado, com o `/expire` chamado no gateway', async () => {
+    // Validação de PIX_EXPIRATION_MINUTES no parseEnv (inteiro positivo, padrão 30)
+    const validBaseEnv: NodeJS.ProcessEnv = {
+      DATABASE_URL: 'postgresql://loja:loja@localhost:5432/loja',
+      JSF_API_URL: 'https://www.juntosefaz.com.br/gateway/api/v1',
+      JSF_API_TOKEN: 'token-de-teste',
+      SESSION_SECRET: 'segredo-sessao-com-mais-de-32-caracteres-ok',
+      WEBHOOK_SECRET: 'segredo-webhook-com-mais-de-32-caracteres-ok',
+      APP_URL: 'http://localhost:3000',
+      PORT: '3000',
+      NODE_ENV: 'test',
+    };
+    expect(parseEnv(validBaseEnv).PIX_EXPIRATION_MINUTES).toBe(30);
+    expect(
+      parseEnv({ ...validBaseEnv, PIX_EXPIRATION_MINUTES: '15' })
+        .PIX_EXPIRATION_MINUTES,
+    ).toBe(15);
+    for (const badValue of ['0', '-5', '2.5', 'abc', '']) {
+      expect(
+        () => parseEnv({ ...validBaseEnv, PIX_EXPIRATION_MINUTES: badValue }),
+        `PIX_EXPIRATION_MINUTES=${JSON.stringify(badValue)}`,
+      ).toThrow(/PIX_EXPIRATION_MINUTES/);
+    }
+
+    const user = await criarUsuario();
+    const product = await criarProduto({
+      slug: 'guia-expiracao-35',
+      title: 'Guia de Expiração',
+      priceCents: 2990,
+    });
+
+    const createdAt = new Date('2026-11-30T12:00:00.000Z');
+    const order = await criarPedido({
+      userId: user.id,
+      productId: product.id,
+      status: 'pending',
+      gatewayPaymentId: 'pay_expire_35',
+      createdAt,
+    });
+
+    let currentNow = new Date('2026-11-30T12:30:00.000Z'); // exatamente 30 min (< agora é falso)
+    const { app, gateway, env } = createTestApp();
+    app.locals.now = () => currentNow;
+
+    const agent = request.agent(app);
+    await loginComo(agent, user);
+
+    // Exatamente no limite de 30 min: ainda aguardando, com expiresAt ISO e sem chamar o gateway
+    const boundaryRes = await agent.get(`/api/orders/${order.id}`);
+    expect(boundaryRes.status).toBe(200);
+    expect(boundaryRes.body.order.status).toBe('pending');
+    expect(boundaryRes.body.order.expiresAt).toBe('2026-11-30T12:30:00.000Z');
+    expect(gateway.calls).toHaveLength(0);
+
+    // 1 ms depois do limite: expira ao consultar, chama expirePayment e grava histórico com origem gateway
+    currentNow = new Date('2026-11-30T12:30:00.001Z');
+    const expiredRes = await agent.get(`/api/orders/${order.id}`);
+    expect(expiredRes.status).toBe(200);
+    expect(expiredRes.body.order.status).toBe('expired');
+    expect(expiredRes.body.order.expiresAt).toBeNull();
+    expect(expiredRes.body.order.history).toEqual([
+      {
+        from: 'pending',
+        to: 'expired',
+        source: 'gateway',
+        createdAt: expect.any(String),
+      },
+    ]);
+    expect(gateway.calls).toEqual([
+      { method: 'expirePayment', args: { paymentId: 'pay_expire_35' } },
+    ]);
+
+    const saved = await prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { events: true },
+    });
+    expect(saved.status).toBe('expired');
+    expect(saved.events).toHaveLength(1);
+    expect(saved.events[0]).toMatchObject({
+      from: 'pending',
+      to: 'expired',
+      source: 'gateway',
+    });
+
+    // Consultar de novo não chama o gateway outra vez
+    const secondRead = await agent.get(`/api/orders/${order.id}`);
+    expect(secondRead.status).toBe(200);
+    expect(secondRead.body.order.status).toBe('expired');
+    expect(gateway.calls).toHaveLength(1);
+
+    // Webhook tardio para pedido já expirado é ignorado (invalid_transition)
+    const webhookBody = JSON.stringify({
+      event_id: 'evt_tardio_ped35',
+      type: 'payment.approved',
+      payment_id: 'pay_expire_35',
+      occurred_at: '2026-11-30T12:35:00.000Z',
+    });
+    const sig = `sha256=${createHmac('sha256', env.WEBHOOK_SECRET).update(webhookBody).digest('hex')}`;
+    const whRes = await request(app)
+      .post('/webhooks/juntosefaz')
+      .set('Content-Type', 'application/json')
+      .set('X-Signature', sig)
+      .send(webhookBody);
+    expect(whRes.status).toBe(200);
+    expect(whRes.body).toEqual({ received: true, ignored: 'invalid_transition' });
+    const afterWh = await prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+    });
+    expect(afterWh.status).toBe('expired');
+
+    // Respeita PIX_EXPIRATION_MINUTES customizada (ex.: 10 min) e também expira em GET /api/orders
+    const customCreatedAt = new Date('2026-11-30T14:00:00.000Z');
+    const customOrder = await criarPedido({
+      userId: user.id,
+      productId: product.id,
+      status: 'pending',
+      gatewayPaymentId: 'pay_expire_custom_10m',
+      createdAt: customCreatedAt,
+    });
+    const recentOrder = await criarPedido({
+      userId: user.id,
+      productId: product.id,
+      status: 'pending',
+      gatewayPaymentId: 'pay_recent_ok',
+      createdAt: new Date('2026-11-30T14:08:00.000Z'),
+    });
+    const approvedOrder = await criarPedido({
+      userId: user.id,
+      productId: product.id,
+      status: 'approved',
+      gatewayPaymentId: 'pay_approved_35',
+      createdAt: customCreatedAt,
+    });
+
+    let customNow = new Date('2026-11-30T14:10:00.000Z'); // exatamente 10 min
+    const { app: customApp, gateway: customGateway } = createTestApp({
+      env: { PIX_EXPIRATION_MINUTES: 10 },
+    });
+    customApp.locals.now = () => customNow;
+
+    const customAgent = request.agent(customApp);
+    await loginComo(customAgent, user);
+
+    const before10m = await customAgent.get(`/api/orders/${customOrder.id}`);
+    expect(before10m.status).toBe(200);
+    expect(before10m.body.order.status).toBe('pending');
+    expect(before10m.body.order.expiresAt).toBe('2026-11-30T14:10:00.000Z');
+    expect(customGateway.calls).toHaveLength(0);
+
+    // 1 ms depois de 10 min: GET /api/orders expira só o vencido, mantém o recente pendente e o aprovado
+    customNow = new Date('2026-11-30T14:10:00.001Z');
+    const listRes = await customAgent.get('/api/orders');
+    expect(listRes.status).toBe(200);
+
+    const listed = listRes.body.orders as Array<{
+      id: string;
+      status: string;
+      expiresAt: string | null;
+    }>;
+    expect(listed.find((o) => o.id === customOrder.id)).toMatchObject({
+      status: 'expired',
+      expiresAt: null,
+    });
+    expect(listed.find((o) => o.id === recentOrder.id)).toMatchObject({
+      status: 'pending',
+      expiresAt: '2026-11-30T14:18:00.000Z',
+    });
+    expect(listed.find((o) => o.id === approvedOrder.id)).toMatchObject({
+      status: 'approved',
+      expiresAt: null,
+    });
+    expect(customGateway.calls).toEqual([
+      { method: 'expirePayment', args: { paymentId: 'pay_expire_custom_10m' } },
+    ]);
+
+    // Concorrência em leitura: trava ocupada não responde 409 e só chama expirePayment uma vez
+    class SlowExpireFakeGateway extends FakeGateway {
+      override async expirePayment(
+        paymentId: string,
+      ): Promise<PaymentActionResult> {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        return super.expirePayment(paymentId);
+      }
+    }
+
+    const raceOrder = await criarPedido({
+      userId: user.id,
+      productId: product.id,
+      status: 'pending',
+      gatewayPaymentId: 'pay_expire_race_35',
+      createdAt: new Date('2026-11-30T10:00:00.000Z'),
+    });
+
+    const slowGateway = new SlowExpireFakeGateway();
+    const { app: raceApp } = createTestApp({ gateway: slowGateway });
+    raceApp.locals.now = () => new Date('2026-11-30T11:00:00.000Z');
+    const raceAgent = request.agent(raceApp);
+    await loginComo(raceAgent, user);
+
+    const [r1, r2] = await Promise.all([
+      raceAgent.get(`/api/orders/${raceOrder.id}`),
+      raceAgent.get(`/api/orders/${raceOrder.id}`),
+    ]);
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect([r1.body.order.status, r2.body.order.status]).toContain('expired');
+    expect(
+      slowGateway.calls.filter((c) => c.method === 'expirePayment'),
+    ).toHaveLength(1);
+  });
+
+  it('PED-36 — Se o gateway falhar ao expirar, o pedido continua aguardando e a expiração é tentada de novo na próxima consulta', async () => {
+    const secretToken = 'jsf_token_secreto_ped36_9988';
+    const user = await criarUsuario();
+    const product = await criarProduto({
+      slug: 'guia-expiracao-falha-36',
+      title: 'Guia de Falha na Expiração',
+      priceCents: 2990,
+    });
+    const createdAt = new Date('2026-11-30T12:00:00.000Z');
+    const order = await criarPedido({
+      userId: user.id,
+      productId: product.id,
+      status: 'pending',
+      gatewayPaymentId: 'pay_expire_fail_36',
+      createdAt,
+    });
+
+    const { app, gateway } = createTestApp({
+      env: { JSF_API_TOKEN: secretToken },
+    });
+    app.locals.now = () => new Date('2026-11-30T12:35:00.000Z');
+
+    // Primeira tentativa falha no gateway (com erro que contém o token para validar mascaramento no log)
+    gateway.failNext(
+      new GatewayUnavailableError(
+        `Gateway indisponível com credencial ${secretToken}`,
+      ),
+    );
+
+    const loggedLines: string[] = [];
+    const consoleErrorSpy = vi
+      .spyOn(console, 'error')
+      .mockImplementation((...args: unknown[]) => {
+        loggedLines.push(args.map(String).join(' '));
+      });
+
+    try {
+      const agent = request.agent(app);
+      await loginComo(agent, user);
+
+      const firstRes = await agent.get(`/api/orders/${order.id}`);
+      expect(firstRes.status).toBe(200);
+      expect(firstRes.body.order.status).toBe('pending');
+      expect(firstRes.body.order.expiresAt).toBe('2026-11-30T12:30:00.000Z');
+      expect(firstRes.body.order.history).toEqual([]);
+      expect(gateway.calls).toEqual([
+        { method: 'expirePayment', args: { paymentId: 'pay_expire_fail_36' } },
+      ]);
+
+      // Banco continua pending, sem evento de expiração
+      const stillPending = await prisma.order.findUniqueOrThrow({
+        where: { id: order.id },
+        include: { events: true },
+      });
+      expect(stillPending.status).toBe('pending');
+      expect(stillPending.events).toHaveLength(0);
+
+      // Erro registrado no log sem vazar o token
+      expect(loggedLines.length).toBeGreaterThanOrEqual(1);
+      expect(loggedLines.some((line) => line.includes(order.id))).toBe(true);
+      for (const line of loggedLines) {
+        expect(line).not.toContain(secretToken);
+      }
+
+      // Na próxima consulta, o gateway responde bem e o pedido finalmente vira "expired"
+      const secondRes = await agent.get(`/api/orders/${order.id}`);
+      expect(secondRes.status).toBe(200);
+      expect(secondRes.body.order.status).toBe('expired');
+      expect(secondRes.body.order.expiresAt).toBeNull();
+      expect(secondRes.body.order.history).toEqual([
+        {
+          from: 'pending',
+          to: 'expired',
+          source: 'gateway',
+          createdAt: expect.any(String),
+        },
+      ]);
+      expect(gateway.calls).toEqual([
+        { method: 'expirePayment', args: { paymentId: 'pay_expire_fail_36' } },
+        { method: 'expirePayment', args: { paymentId: 'pay_expire_fail_36' } },
+      ]);
+
+      const finalOrder = await prisma.order.findUniqueOrThrow({
+        where: { id: order.id },
+        include: { events: true },
+      });
+      expect(finalOrder.status).toBe('expired');
+      expect(finalOrder.events).toHaveLength(1);
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it(
+    'PED-37 — Várias leituras ao mesmo tempo de pedidos vencidos diferentes não travam a loja: todas respondem e todos os pedidos viram expirados',
+    async () => {
+      class PoolTestExpireGateway extends FakeGateway {
+        override async expirePayment(
+          paymentId: string,
+        ): Promise<PaymentActionResult> {
+          // Pequena latência simula chamada HTTP real ao gateway e garante ocupação simultânea das 5 conexões do pool
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          return super.expirePayment(paymentId);
+        }
+      }
+
+      const user = await criarUsuario();
+      const product = await criarProduto({
+        slug: 'guia-expiracao-pool-37',
+        title: 'Guia Pool Concorrente',
+        priceCents: 2990,
+      });
+
+      const createdAt = new Date('2026-11-30T10:00:00.000Z');
+      const orders = [];
+      for (let i = 0; i < 8; i += 1) {
+        orders.push(
+          await criarPedido({
+            userId: user.id,
+            productId: product.id,
+            status: 'pending',
+            gatewayPaymentId: `pay_pool_37_${i + 1}`,
+            createdAt,
+          }),
+        );
+      }
+
+      const gateway = new PoolTestExpireGateway();
+      const { app } = createTestApp({ gateway });
+      app.locals.now = () => new Date('2026-11-30T11:00:00.000Z');
+
+      const agent = request.agent(app);
+      await loginComo(agent, user);
+
+      const startedAt = Date.now();
+      const responses = await Promise.all(
+        orders.map((order) => agent.get(`/api/orders/${order.id}`)),
+      );
+      const elapsedMs = Date.now() - startedAt;
+
+      expect(elapsedMs).toBeLessThan(5000);
+
+      for (const [index, res] of responses.entries()) {
+        expect(res.status, `pedido #${index + 1}`).toBe(200);
+        expect(res.body.order.status, `pedido #${index + 1}`).toBe('expired');
+        expect(res.body.order.expiresAt, `pedido #${index + 1}`).toBeNull();
+        expect(res.body.order.history, `pedido #${index + 1}`).toEqual([
+          {
+            from: 'pending',
+            to: 'expired',
+            source: 'gateway',
+            createdAt: expect.any(String),
+          },
+        ]);
+      }
+
+      const expireCalls = gateway.calls.filter(
+        (call) => call.method === 'expirePayment',
+      );
+      expect(expireCalls).toHaveLength(8);
+
+      const savedOrders = await prisma.order.findMany({
+        where: { id: { in: orders.map((o) => o.id) } },
+        include: { events: true },
+      });
+      expect(savedOrders).toHaveLength(8);
+      for (const saved of savedOrders) {
+        expect(saved.status).toBe('expired');
+        expect(saved.events).toHaveLength(1);
+        expect(saved.events[0]).toMatchObject({
+          from: 'pending',
+          to: 'expired',
+          source: 'gateway',
+        });
+      }
+    },
+    15000,
+  );
 });

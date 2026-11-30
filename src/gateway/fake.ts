@@ -10,7 +10,8 @@ export type FakeGatewayMethod =
   | 'approvePayment'
   | 'declinePayment'
   | 'refundPayment'
-  | 'cancelPayment';
+  | 'cancelPayment'
+  | 'expirePayment';
 
 export interface FakeGatewayCall {
   method: FakeGatewayMethod;
@@ -96,5 +97,11 @@ export class FakeGateway implements PaymentGateway {
     this.calls.push({ method: 'cancelPayment', args: { paymentId } });
     this.checkFailure('cancelPayment');
     return { paymentId, status: 'cancelled' };
+  }
+
+  async expirePayment(paymentId: string): Promise<PaymentActionResult> {
+    this.calls.push({ method: 'expirePayment', args: { paymentId } });
+    this.checkFailure('expirePayment');
+    return { paymentId, status: 'expired' };
   }
 }

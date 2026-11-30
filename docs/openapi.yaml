@@ -282,7 +282,7 @@ paths:
           $ref: '#/components/responses/PaymentProviderError'
     get:
       summary: Listagem de pedidos do usuário
-      description: Retorna o histórico de pedidos efetuados pelo usuário autenticado, ordenados do mais recente para o mais antigo.
+      description: Retorna o histórico de pedidos efetuados pelo usuário autenticado, ordenados do mais recente para o mais antigo. Pedidos `pending` com prazo de validade do Pix vencido (`PIX_EXPIRATION_MINUTES`, padrão 30 min) são expirados no gateway e transicionados para `expired` (origem `gateway`) ao serem consultados; se o gateway falhar, permanecem `pending`.
       security:
         - sessionCookie: []
       responses:
@@ -305,7 +305,7 @@ paths:
   /api/orders/{id}:
     get:
       summary: Consulta detalhada de um pedido
-      description: Retorna os detalhes de um pedido, incluindo o histórico de mudanças de status. Se pertencer a outro usuário, responde 404 para não vazar a existência do recurso.
+      description: Retorna os detalhes de um pedido, incluindo o histórico de mudanças de status. Se pertencer a outro usuário, responde 404 para não vazar a existência do recurso. Se o pedido estiver `pending` com prazo de validade do Pix vencido (`PIX_EXPIRATION_MINUTES`, padrão 30 min), a loja chama `/expire` no gateway e transiciona para `expired` (origem `gateway`); se o gateway falhar, permanece `pending`.
       security:
         - sessionCookie: []
       parameters:
@@ -755,6 +755,12 @@ components:
           nullable: true
           example: "00020126580014br.gov.bcb.pix0136123e4567-e89b-12d3-a456-426614174000520400005303986540597.005802BR5913Loja Dev6008Brasilia62070503***6304ABCD"
           description: Código Pix copia-e-cola gerado pelo gateway
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-11-28T20:45:00.000Z"
+          description: Data/hora ISO até quando o Pix é válido (nulo nos status diferentes de pending)
         payer:
           type: object
           nullable: true
@@ -784,6 +790,7 @@ components:
         - id
         - status
         - amountCents
+        - expiresAt
         - payer
         - product
         - createdAt

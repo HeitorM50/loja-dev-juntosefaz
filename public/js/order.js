@@ -31,7 +31,17 @@
     gateway: 'Gateway',
   };
 
+  // Status finais em que o polling para e o pedido não aceita mais pagamento nem download
+  const FINAL_STATUSES = {
+    declined: true,
+    failed: true,
+    expired: true,
+    refunded: true,
+    cancelled: true,
+  };
+
   const orderId = root.getAttribute('data-order-id');
+  const productSlug = root.getAttribute('data-product-slug') || '';
   const pollIntervalMs =
     Number(root.getAttribute('data-poll-interval')) || 5000;
   let currentStatus = root.getAttribute('data-order-status') || 'pending';
@@ -123,11 +133,61 @@
     approvedSlot.appendChild(section);
   }
 
+  function ensureFinalSection(order) {
+    let section = root.querySelector('[data-final-section]');
+    const label = STATUS_LABELS[currentStatus] || currentStatus;
+    if (section) {
+      const heading = section.querySelector('#final-heading');
+      if (heading) {
+        heading.textContent = 'Status final: ' + label;
+      }
+      section.hidden = false;
+      return;
+    }
+
+    const slot = approvedSlot || root.querySelector('.history-panel');
+    if (!slot) return;
+
+    section = document.createElement('section');
+    section.className = 'panel final-panel';
+    section.setAttribute('data-final-section', '');
+    section.setAttribute('aria-labelledby', 'final-heading');
+
+    const title = document.createElement('h2');
+    title.id = 'final-heading';
+    title.className = 'panel__title';
+    title.textContent = 'Status final: ' + label;
+
+    const subtitle = document.createElement('p');
+    subtitle.className = 'panel__subtitle';
+    subtitle.textContent =
+      'Este pedido não está disponível para download. Se quiser, você pode iniciar uma nova compra.';
+
+    section.appendChild(title);
+    section.appendChild(subtitle);
+
+    const slug = (order && order.product && order.product.slug) || productSlug;
+    if (slug) {
+      const buyAgain = document.createElement('a');
+      buyAgain.className = 'btn btn-primary';
+      buyAgain.href = '/produtos/' + encodeURIComponent(slug);
+      buyAgain.textContent = 'Comprar novamente';
+      section.appendChild(buyAgain);
+    }
+
+    if (approvedSlot) {
+      approvedSlot.appendChild(section);
+    } else {
+      slot.parentNode.insertBefore(section, slot);
+    }
+  }
+
   function formatDateTime(isoString) {
     try {
       return new Intl.DateTimeFormat('pt-BR', {
         dateStyle: 'short',
         timeStyle: 'short',
+        timeZone: 'America/Sao_Paulo',
       }).format(new Date(isoString));
     } catch {
       return isoString || '';
@@ -211,6 +271,10 @@
       if (existingApproved) {
         existingApproved.remove();
       }
+    }
+
+    if (FINAL_STATUSES[currentStatus]) {
+      ensureFinalSection(order);
     }
   }
 

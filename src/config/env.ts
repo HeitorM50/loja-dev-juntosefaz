@@ -66,6 +66,15 @@ const envSchema = z
         return z.NEVER;
       }
     }),
+    // Prazo de validade do Pix pendente em minutos (D44; padrão 30)
+    PIX_EXPIRATION_MINUTES: z.coerce
+      .number({
+        invalid_type_error:
+          'PIX_EXPIRATION_MINUTES deve ser um inteiro positivo',
+      })
+      .int('PIX_EXPIRATION_MINUTES deve ser um inteiro positivo')
+      .positive('PIX_EXPIRATION_MINUTES deve ser um inteiro positivo')
+      .default(30),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {

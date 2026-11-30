@@ -1,11 +1,13 @@
 import type { PrismaClient } from '@prisma/client';
 import { Router, type Request } from 'express';
 import rateLimit from 'express-rate-limit';
+import type { Env } from '../../config/env';
 import { prisma as defaultPrisma } from '../../db/prisma';
 import { TooManyRequestsError } from '../../errors';
 import type { PaymentGateway } from '../../gateway/types';
 import { requireAuth } from '../../middlewares/require-auth';
 import { createOrderBodySchema, orderIdParamSchema } from './schemas';
+import { DEFAULT_PIX_EXPIRATION_MINUTES } from './serializer';
 import {
   cancelUserOrder,
   createOrder,
@@ -35,6 +37,21 @@ function getGateway(req: Request): PaymentGateway {
   return req.app.locals.gateway as PaymentGateway;
 }
 
+function getExpirationMinutes(req: Request): number {
+  const env = req.app.locals.env as Env | undefined;
+  return env?.PIX_EXPIRATION_MINUTES ?? DEFAULT_PIX_EXPIRATION_MINUTES;
+}
+
+function getClock(req: Request): () => Date {
+  const injected = req.app.locals.now as (() => Date) | undefined;
+  return injected ?? (() => new Date());
+}
+
+function getSecrets(req: Request): string[] {
+  const env = req.app.locals.env as Env | undefined;
+  return env?.JSF_API_TOKEN ? [env.JSF_API_TOKEN] : [];
+}
+
 // Rotas da API de pedidos (POST /:id/simulate-payment fica no simulationRouter, tarefa #3)
 export const ordersRouter = Router();
 
@@ -48,6 +65,7 @@ ordersRouter.post('/', requireAuth, createOrderRateLimiter, async (req, res) => 
     payer,
     db: getPrisma(req),
     gateway: getGateway(req),
+    expirationMinutes: getExpirationMinutes(req),
   });
 
   res.status(201).json({ order });
@@ -55,7 +73,12 @@ ordersRouter.post('/', requireAuth, createOrderRateLimiter, async (req, res) => 
 
 ordersRouter.get('/', requireAuth, async (req, res) => {
   const userId = req.session.userId!;
-  const orders = await listUserOrders(userId, getPrisma(req));
+  const orders = await listUserOrders(userId, getPrisma(req), {
+    gateway: getGateway(req),
+    expirationMinutes: getExpirationMinutes(req),
+    now: getClock(req),
+    secrets: getSecrets(req),
+  });
 
   res.status(200).json({ orders });
 });
@@ -64,7 +87,12 @@ ordersRouter.get('/:id', requireAuth, async (req, res) => {
   const { id } = orderIdParamSchema.parse(req.params);
   const userId = req.session.userId!;
 
-  const order = await getUserOrderById(userId, id, getPrisma(req));
+  const order = await getUserOrderById(userId, id, getPrisma(req), {
+    gateway: getGateway(req),
+    expirationMinutes: getExpirationMinutes(req),
+    now: getClock(req),
+    secrets: getSecrets(req),
+  });
 
   res.status(200).json({ order });
 });

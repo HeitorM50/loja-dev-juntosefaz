@@ -2,6 +2,12 @@ import type { PrismaClient } from '@prisma/client';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { DEMO_EMAIL, DEMO_PASSWORD } from '../../config/demo';
 import type { Env } from '../../config/env';
+import type { PaymentGateway } from '../../gateway/types';
+import {
+  calcularExpiracaoPix,
+  DEFAULT_PIX_EXPIRATION_MINUTES,
+} from '../orders/serializer';
+import { expirarSeVencido } from '../orders/service';
 import {
   buscarPedidoDoUsuario,
   buscarProdutoPorSlug,
@@ -13,6 +19,7 @@ import {
 import {
   EVENT_SOURCE_LABELS,
   formatarDataHora,
+  formatarHora,
   formatarPreco,
   obterClasseStatus,
   obterRotuloStatus,
@@ -35,6 +42,25 @@ function getPrisma(req: Request): PrismaClient {
   return req.app.locals.prisma as PrismaClient;
 }
 
+function getGateway(req: Request): PaymentGateway {
+  return req.app.locals.gateway as PaymentGateway;
+}
+
+function getExpirationMinutes(req: Request): number {
+  const env = req.app.locals.env as Env | undefined;
+  return env?.PIX_EXPIRATION_MINUTES ?? DEFAULT_PIX_EXPIRATION_MINUTES;
+}
+
+function getClock(req: Request): () => Date {
+  const injected = req.app.locals.now as (() => Date) | undefined;
+  return injected ?? (() => new Date());
+}
+
+function getSecrets(req: Request): string[] {
+  const env = req.app.locals.env as Env | undefined;
+  return env?.JSF_API_TOKEN ? [env.JSF_API_TOKEN] : [];
+}
+
 function getCurrentUser(res: Response): CurrentUser | null {
   return (res.locals.currentUser as CurrentUser | null) ?? null;
 }
@@ -53,6 +79,7 @@ function renderPage(
     currentPath: req.path,
     formatarPreco,
     formatarDataHora,
+    formatarHora,
     obterRotuloStatus,
     obterClasseStatus,
     siglaProduto,
@@ -173,7 +200,7 @@ pagesRouter.get('/cadastrar', (req, res, next) => {
   });
 });
 
-// Meus pedidos (UI-05, UI-06)
+// Meus pedidos (UI-05, UI-06, UI-26)
 pagesRouter.get('/pedidos', async (req, res, next) => {
   try {
     const currentUser = getCurrentUser(res);
@@ -182,7 +209,30 @@ pagesRouter.get('/pedidos', async (req, res, next) => {
       return;
     }
 
-    const orders = await listarPedidosDoUsuario(getPrisma(req), currentUser.id);
+    const db = getPrisma(req);
+    const gateway = getGateway(req);
+    const expirationMinutes = getExpirationMinutes(req);
+    const now = getClock(req);
+    const secrets = getSecrets(req);
+
+    let orders = await listarPedidosDoUsuario(db, currentUser.id);
+    let anyChanged = false;
+    for (const order of orders) {
+      const changed = await expirarSeVencido(order, {
+        db,
+        gateway,
+        expirationMinutes,
+        now,
+        secrets,
+      });
+      if (changed) {
+        anyChanged = true;
+      }
+    }
+    if (anyChanged) {
+      orders = await listarPedidosDoUsuario(db, currentUser.id);
+    }
+
     renderPage(req, res, next, 'orders', {
       title: 'Meus pedidos — Loja Dev',
       data: { orders },
@@ -192,7 +242,7 @@ pagesRouter.get('/pedidos', async (req, res, next) => {
   }
 });
 
-// Detalhe do pedido (UI-05, UI-07, UI-08, UI-09, UI-15)
+// Detalhe do pedido (UI-05, UI-07, UI-08, UI-09, UI-15, UI-26)
 pagesRouter.get('/pedidos/:id', async (req, res, next) => {
   try {
     const currentUser = getCurrentUser(res);
@@ -205,17 +255,31 @@ pagesRouter.get('/pedidos/:id', async (req, res, next) => {
       return;
     }
 
-    const order = await buscarPedidoDoUsuario(
-      getPrisma(req),
-      currentUser.id,
-      String(req.params.id ?? ''),
-    );
+    const db = getPrisma(req);
+    const orderId = String(req.params.id ?? '');
+    let order = await buscarPedidoDoUsuario(db, currentUser.id, orderId);
     if (!order) {
       renderNotFoundPage(req, res, 'Pedido não encontrado.');
       return;
     }
 
-    // QR só enquanto o pedido espera o pagamento (UI-20)
+    const expirationMinutes = getExpirationMinutes(req);
+    const changed = await expirarSeVencido(order, {
+      db,
+      gateway: getGateway(req),
+      expirationMinutes,
+      now: getClock(req),
+      secrets: getSecrets(req),
+    });
+    if (changed) {
+      order = (await buscarPedidoDoUsuario(db, currentUser.id, orderId)) ?? order;
+    }
+
+    // Validade e QR só enquanto o pedido espera o pagamento (UI-20, UI-26)
+    const expiresAt =
+      order.status === 'pending'
+        ? calcularExpiracaoPix(order.createdAt, expirationMinutes)
+        : null;
     const qrPix =
       order.status === 'pending' && order.pixCode
         ? await qrPixDataUri(order.pixCode)
@@ -226,7 +290,12 @@ pagesRouter.get('/pedidos/:id', async (req, res, next) => {
       title: `Pedido #${order.id.slice(0, 8)} — Loja Dev`,
       scripts: ['/js/order.js'],
       // Sem ENABLE_SIMULATOR o bloco do simulador nem é renderizado (UI-25)
-      data: { order, qrPix, simulatorEnabled: Boolean(env?.ENABLE_SIMULATOR) },
+      data: {
+        order,
+        qrPix,
+        expiresAt,
+        simulatorEnabled: Boolean(env?.ENABLE_SIMULATOR),
+      },
     });
   } catch (err) {
     next(err);
