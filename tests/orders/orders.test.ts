@@ -1253,8 +1253,8 @@ describe('PED — Pedidos e pagamentos', () => {
         const [resCancelar, resSimular] = await Promise.all([
           abaCancelar.post(`/api/orders/${order.id}/cancel`),
           abaSimular
-            .post(`/api/orders/${order.id}/simular-pagamento`)
-            .send({ resultado: 'aprovado' }),
+            .post(`/api/orders/${order.id}/simulate-payment`)
+            .send({ result: 'approved' }),
         ]);
 
         const cancelWon = resCancelar.status === 200;

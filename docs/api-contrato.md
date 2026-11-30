@@ -89,7 +89,7 @@ aparece na API.
 | GET    | `/api/orders/:id`                   | —                                       | `200 { order }` com `history`              | 400, 401, 404            |
 | POST   | `/api/orders/:id/refund`            | —                                       | `200 { order }` (status `refunded`)        | 400, 401, 404, 409, 502  |
 | POST   | `/api/orders/:id/cancel`            | —                                       | `200 { order }` (status `cancelled`)       | 400, 401, 404, 409, 502  |
-| POST   | `/api/orders/:id/simular-pagamento` | `{ resultado: "aprovado" \| "recusado" }` | `202 { order }`                          | 400, 401, 404, 409, 502  |
+| POST   | `/api/orders/:id/simulate-payment`  | `{ result: "approved" \| "declined" }` | `202 { order }` (só com `ENABLE_SIMULATOR=true`) | 400, 401, 404, 409, 502  |
 | GET    | `/api/orders/:id/download`          | —                                       | `200` arquivo (`Content-Disposition: attachment`) | 400, 401, 403, 404 |
 
 `Order` = `{ id, status, amountCents, pixCode, product: { slug, title }, createdAt, updatedAt, history? }`
@@ -120,9 +120,16 @@ aparece na API.
 | Assinatura ausente/errada          | `401 INVALID_SIGNATURE`                       | Nada                      |
 | Corpo fora do formato              | `400 VALIDATION_ERROR`                        | Nada                      |
 
-### Simulador (D5)
+### Simulador (D5, D42, D43)
 
-`POST /api/orders/:id/simular-pagamento` faz o papel do banco + gateway:
+`POST /api/orders/:id/simulate-payment` com `{ "result": "approved" | "declined" }` faz o papel do banco + gateway.
+
+**Disponível só com `ENABLE_SIMULATOR=true`** (padrão `false`; deixe desligado em produção real).
+Desligado, a rota responde `404 NOT_FOUND`, igual a uma rota inexistente (inclusive sem login), sem
+chamar o gateway nem enviar webhook, e a tela do pedido não mostra os botões de simular.
+A rota antiga `POST /api/orders/:id/simular-pagamento` (`{ resultado: "aprovado" | "recusado" }`) não existe mais.
+
+Com o simulador ligado:
 
 1. Confere dono e status `pending` (senão `404`/`409`).
 2. Chama `POST /payments/:paymentId/approve` (ou `/decline`) na Juntos Se Faz.

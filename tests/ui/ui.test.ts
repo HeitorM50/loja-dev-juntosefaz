@@ -305,8 +305,8 @@ describe('UI — Telas', () => {
     );
     expect(res.text).toContain('data-action="copy-pix"');
     expect(res.text).toContain('data-action="simulate-payment"');
-    expect(res.text).toContain('data-result="aprovado"');
-    expect(res.text).toContain('data-result="recusado"');
+    expect(res.text).toContain('data-result="approved"');
+    expect(res.text).toContain('data-result="declined"');
     expect(res.text).toContain(`data-order-id="${order.id}"`);
     expect(res.text).toContain('data-order-status="pending"');
     expect(res.text).toContain('data-poll-interval="5000"');
@@ -621,5 +621,28 @@ describe('UI — Telas', () => {
     expect(match).not.toBeNull();
     expect(match![0]).toContain('Cancelado');
     expect(match![0]).toContain('badge--cancelled');
+  });
+
+  it('UI-25 — Com o simulador desligado, a tela do pedido não mostra os botões de simular', async () => {
+    const user = await criarUsuario();
+    const order = await criarPedido({
+      userId: user.id,
+      status: 'pending',
+      pixCode: '00020126360014br.gov.bcb.pix.codigo-simulado-ui25',
+    });
+
+    const { app } = createTestApp({ env: { ENABLE_SIMULATOR: false } });
+    const agent = request.agent(app);
+    await loginComo(agent, user);
+
+    const res = await agent.get(`/pedidos/${order.id}`);
+    expect(res.status).toBe(200);
+    // O resto da tela do pedido aguardando continua lá
+    expect(res.text).toContain('00020126360014br.gov.bcb.pix.codigo-simulado-ui25');
+    expect(res.text).toContain('data-action="cancel-order"');
+    // O bloco do simulador não é renderizado (não basta esconder com CSS)
+    expect(res.text).not.toContain('simulator-box');
+    expect(res.text).not.toContain('data-action="simulate-payment"');
+    expect(res.text).not.toContain('data-result=');
   });
 });

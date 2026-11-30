@@ -85,27 +85,29 @@
         </div>
       <% } %>
 
-      <div class="simulator-box">
-        <p class="simulator-box__label">Simulador do gateway (staging)</p>
-        <div class="simulator-actions">
-          <button
-            type="button"
-            class="btn btn-success"
-            data-action="simulate-payment"
-            data-result="aprovado"
-          >
-            Simular pagamento aprovado
-          </button>
-          <button
-            type="button"
-            class="btn btn-danger"
-            data-action="simulate-payment"
-            data-result="recusado"
-          >
-            Simular pagamento recusado
-          </button>
+      <% if (simulatorEnabled) { %>
+        <div class="simulator-box">
+          <p class="simulator-box__label">Simulador do gateway (staging)</p>
+          <div class="simulator-actions">
+            <button
+              type="button"
+              class="btn btn-success"
+              data-action="simulate-payment"
+              data-result="approved"
+            >
+              Simular pagamento aprovado
+            </button>
+            <button
+              type="button"
+              class="btn btn-danger"
+              data-action="simulate-payment"
+              data-result="declined"
+            >
+              Simular pagamento recusado
+            </button>
+          </div>
         </div>
-      </div>
+      <% } %>
 
       <div class="cancel-box">
         <button

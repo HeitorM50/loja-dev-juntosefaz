@@ -37,8 +37,8 @@ async function createOrder(request: APIRequestContext, slug: string): Promise<st
 }
 
 async function approve(request: APIRequestContext, orderId: string): Promise<void> {
-  const res = await request.post(`/api/orders/${orderId}/simular-pagamento`, {
-    data: { resultado: 'aprovado' },
+  const res = await request.post(`/api/orders/${orderId}/simulate-payment`, {
+    data: { result: 'approved' },
   });
   await expectStatus(res, 202);
 }

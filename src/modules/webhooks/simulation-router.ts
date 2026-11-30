@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
-import { Router, type Application } from 'express';
+import {
+  Router,
+  type Application,
+  type NextFunction,
+  type Request,
+  type Response,
+} from 'express';
 import { z } from 'zod';
 import type { Env } from '../../config/env';
 import { prisma as defaultPrisma } from '../../db/prisma';
@@ -17,7 +23,8 @@ import { serializeOrderWithHistory } from '../orders/serializer';
 import type { WebhookEventPayload } from './router';
 import { sign } from './signature';
 
-// Simulador de pagamento (tarefa #3): POST /api/orders/:id/simular-pagamento.
+// Simulador de pagamento (tarefa #3): POST /api/orders/:id/simulate-payment.
+// Só existe com ENABLE_SIMULATOR=true (D42); desligado, responde 404 como rota inexistente.
 // Fica na pasta de webhooks, mas é montado em /api/orders ao lado do router de pedidos,
 // para que pedidos (#2) e webhook (#3) não editem o mesmo arquivo.
 
@@ -51,22 +58,21 @@ function getDeliverWebhook(app: Application): DeliverWebhook {
 }
 
 const paramsSchema = z.object({ id: z.string().uuid('id deve ser um UUID') });
-const bodySchema = z.object({ resultado: z.enum(['aprovado', 'recusado']) });
-
+const bodySchema = z.object({ result: z.enum(['approved', 'declined']) });
 
 const SIMULATION_TX_TIMEOUT_MS = 20000;
 
-type Resultado = 'aprovado' | 'recusado';
+type SimulationResult = z.infer<typeof bodySchema>['result'];
 
 // 1) Faz o papel do banco: aprova ou recusa o pagamento no gateway
 async function callGateway(
   gateway: PaymentGateway,
-  resultado: Resultado,
+  result: SimulationResult,
   orderId: string,
   paymentId: string,
 ): Promise<void> {
   try {
-    if (resultado === 'aprovado') {
+    if (result === 'approved') {
       await gateway.approvePayment(paymentId);
     } else {
       await gateway.declinePayment(paymentId);
@@ -87,13 +93,13 @@ async function callGateway(
 async function sendWebhook(
   app: Application,
   env: Env,
-  resultado: Resultado,
+  result: SimulationResult,
   orderId: string,
   paymentId: string,
 ): Promise<void> {
   const event: WebhookEventPayload = {
     event_id: `evt_${randomUUID()}`,
-    type: resultado === 'aprovado' ? 'payment.approved' : 'payment.declined',
+    type: result === 'approved' ? 'payment.approved' : 'payment.declined',
     payment_id: paymentId,
     occurred_at: new Date().toISOString(),
   };
@@ -124,7 +130,17 @@ async function sendWebhook(
 
 export const simulationRouter = Router();
 
-simulationRouter.post('/:id/simular-pagamento', requireAuth, async (req, res) => {
+// Com o simulador desligado, cai no 404 genérico antes até do login: não revela que a rota existe
+function requireSimulatorEnabled(req: Request, _res: Response, next: NextFunction): void {
+  const env = req.app.locals.env as Env;
+  if (!env.ENABLE_SIMULATOR) {
+    next('router');
+    return;
+  }
+  next();
+}
+
+simulationRouter.post('/:id/simulate-payment', requireSimulatorEnabled, requireAuth, async (req, res) => {
   const env = req.app.locals.env as Env;
   const gateway = req.app.locals.gateway as PaymentGateway;
   const db = (req.app.locals.prisma as PrismaClient | undefined) ?? defaultPrisma;
@@ -136,7 +152,7 @@ simulationRouter.post('/:id/simular-pagamento', requireAuth, async (req, res) =>
       { field: 'id', message: 'id deve ser um UUID' },
     ]);
   }
-  const { resultado } = bodySchema.parse(req.body ?? {});
+  const { result } = bodySchema.parse(req.body ?? {});
 
   // Pedido de outro usuário responde 404, igual a inexistente (não revela que existe)
   const owned = await db.order.findFirst({
@@ -147,7 +163,7 @@ simulationRouter.post('/:id/simular-pagamento', requireAuth, async (req, res) =>
     throw new NotFoundError('Pedido não encontrado');
   }
 
-  const expectedStatus = resultado === 'aprovado' ? 'approved' : 'declined';
+  const expectedStatus = result;
 
   // Serializa as ações sobre o mesmo pedido (simular aprovar/recusar, estorno da #2) com
   // advisory lock: sem ele, duas simulações simultâneas passam juntas na checagem "pending".
@@ -175,8 +191,8 @@ simulationRouter.post('/:id/simular-pagamento', requireAuth, async (req, res) =>
         throw new InvalidTransitionError('O pedido não tem pagamento no gateway');
       }
 
-      await callGateway(gateway, resultado, order.id, order.gatewayPaymentId);
-      await sendWebhook(req.app, env, resultado, order.id, order.gatewayPaymentId);
+      await callGateway(gateway, result, order.id, order.gatewayPaymentId);
+      await sendWebhook(req.app, env, result, order.id, order.gatewayPaymentId);
 
       // O webhook já foi processado (em outra conexão); confere se ele aplicou o esperado
       const after = await tx.order.findUniqueOrThrow({
