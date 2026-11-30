@@ -44,7 +44,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: sh -c "npm run db:migrate && npm run db:seed && npm start"
+    command: sh -c "npm run db:migrate && npm run db:seed && exec node dist/server.js"
     # Só fica "saudável" quando o /health responde (usado pelo --wait do CI)
     healthcheck:
       test: ['CMD-SHELL', 'node -e "fetch(\"http://localhost:3000/health\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
