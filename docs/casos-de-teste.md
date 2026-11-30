@@ -177,6 +177,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | UI-16 | Pedido aguardando não mostra o botão Baixar; pedido final (recusado, falhou, expirado, estornado) não mostra simulador nem Baixar | integr. |
 | UI-17 | `/pedidos` sem nenhum pedido mostra a mensagem "nenhum pedido ainda"                                    | integr. |
 | UI-18 | O código do produto na tela vem do slug: a inicial de até três partes, em maiúsculas (`guia-git-iniciantes` → `GGI`, `mapa-node` → `MN`); slug sem partes vira `LD` | unid.   |
+| UI-19 | Produto com ilustração em `public/img/produtos/<slug>.svg` mostra a imagem no catálogo e na página do produto; produto sem ilustração mostra a miniatura em CSS | integr. |
 
 ## DOC — Documentação da API (tarefa #6)
 
@@ -186,4 +187,4 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 
 ---
 
-**Total:** 123 casos (BASE 10 · DOM 16 · GW 11 · PROD 3 · AUTH 18 · PED 28 · WH 18 · UI 18 · DOC 1).
+**Total:** 124 casos (BASE 10 · DOM 16 · GW 11 · PROD 3 · AUTH 18 · PED 28 · WH 18 · UI 19 · DOC 1).

@@ -99,6 +99,27 @@ HTML — os testes conferem os textos originais):
   tinta no botão principal, `8px 8px 0` tinta no card de login.
 - Sem gradientes.
 
+## 03b · Logo
+
+Logo **"terminal"**: a placa chanfrada da marca em tinta, com o prompt `>_` de
+terminal (seta laranja, cursor branco). Diz "loja para devs" sem texto e
+continua legível em 16 px.
+
+| Arquivo                | Uso                                              |
+| ---------------------- | ------------------------------------------------ |
+| `public/img/logo.svg`  | Símbolo isolado (265 B), para README e redes     |
+| `public/favicon.svg`   | Ícone da aba (mesmo desenho, sem animação)       |
+| `partials/header.ejs`  | Símbolo inline (22 px) + "loja dev" em Tektur    |
+
+Regras:
+
+- No cabeçalho, o cursor pisca (`steps(2)`, 1.1 s) e fica laranja no hover.
+  Com "reduzir movimento", fica parado.
+- Sobre fundo laranja, a seta vira branca. Sobre fundo preto, a placa fica
+  clara (`--surface`) e o cursor vira tinta.
+- O nome é sempre "loja dev" em minúsculas, em Tektur.
+- Não distorcer, não girar e não trocar as cores do símbolo.
+
 ## 04 · Ícones
 
 Traço de 1.5 px, pontas retas, cantos vivos, grade de 16 px, SVG inline.
@@ -112,9 +133,34 @@ Sempre com texto ao lado ou `aria-label`. Sem biblioteca de ícones.
 | Corte em degraus    | Bloco laranja com `clip-path` em escada        | Vitrine (no máximo 1 por tela) |
 | Códigos e chip      | `LD/CT_01`, `PX/QR_01`, chip preto numerado    | Rótulos de tela, produto, pedido |
 | Marcadores          | Par de quadrados, caixa com X, setas `>>>`     | Pontuar rótulos, nunca substituir texto |
-| Módulo              | Chapa branca com parafusos, pílula, botão, perfuração, sigla | Miniatura de produto |
+| Módulo              | Chapa branca com parafusos, pílula, botão, perfuração, sigla | Miniatura de produto sem ilustração |
 | Número de série     | `LD-<sigla>` em display gigante                | Só na vitrine                  |
 | Slot livre          | Placa tracejada + circuito, "novos materiais em breve" | Fim da grade do catálogo, ocupando as colunas que sobram na última linha |
+
+### Ilustrações dos produtos (estilo "objeto")
+
+Cada produto vira um aparelho do painel, em SVG de 240 × 240 com o fundo
+alumínio embutido. Os 5 arquivos somam ~8 KB.
+
+| Produto                         | Objeto                                         |
+| ------------------------------- | ---------------------------------------------- |
+| `guia-git-iniciantes`           | Tela com o gráfico de branches                 |
+| `templates-readme`              | Folha com marcador, `#` e selo `.MD`           |
+| `checklist-entrevista-junior`   | Painel de chaves (3 de 4 ligadas)              |
+| `snippets-express`              | Cartucho com `{ }` e pinos de contato          |
+| `mapa-estudos-node`             | Placa de circuito com a trilha S1 → S8         |
+
+Como funciona:
+
+- Arquivo em `public/img/produtos/<slug>.svg`. O helper `imagemProduto(slug)`
+  lê a pasta uma vez e só devolve slugs que existem nela (caso UI-19).
+- Produto **sem** arquivo continua com o "módulo" em CSS: nada quebra quando
+  entra um produto novo.
+- `<img alt="">` (a imagem é decorativa, o nome já está no card), com
+  `width`/`height` fixos, `loading="lazy"` na grade e `fetchpriority="high"`
+  na vitrine e na página do produto.
+- Cores só da paleta, traço de 2 px em tinta, sombra dura de 7 px, no máximo
+  dois elementos laranja por desenho.
 
 A sigla do produto vem de `siglaProduto(slug)`: a inicial de até três partes do
 slug (`guia-git-iniciantes` → `GGI`). É estável e só existe na interface.

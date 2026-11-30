@@ -7,11 +7,13 @@
 
 <article class="product-detail" aria-labelledby="product-title">
   <div class="product-detail__media">
-    <%- include('partials/module', {
+    <%- include('partials/product-visual', {
+      slug: product.slug,
       codigo: 'LD-' + sigla,
       glifo: sigla + '//',
       chip: null,
       variante: 0,
+      eager: true,
     }) %>
   </div>
 

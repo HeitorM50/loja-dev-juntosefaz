@@ -1,0 +1,16 @@
+<%# Ilustração do produto (SVG em public/img/produtos) ou, sem ela, a miniatura em CSS ("módulo").
+    Recebe: slug, codigo, glifo, chip (opcional), variante (0 ou 1), eager (opcional) %>
+<% const imagem = imagemProduto(slug); %>
+<% if (imagem) { %>
+  <img
+    class="product-image"
+    src="<%= imagem %>"
+    alt=""
+    width="240"
+    height="240"
+    <%= typeof eager !== 'undefined' && eager ? 'fetchpriority=high' : 'loading=lazy' %>
+    decoding="async"
+  />
+<% } else { %>
+  <%- include('module', { codigo, glifo, chip: typeof chip !== 'undefined' ? chip : null, variante }) %>
+<% } %>

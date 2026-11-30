@@ -17,6 +17,7 @@ import {
   sanitizarVoltar,
   siglaProduto,
 } from './status-labels';
+import { imagemProduto } from './product-images';
 
 export const pagesRouter = Router();
 
@@ -52,6 +53,7 @@ function renderPage(
     obterRotuloStatus,
     obterClasseStatus,
     siglaProduto,
+    imagemProduto,
     EVENT_SOURCE_LABELS,
   };
 
