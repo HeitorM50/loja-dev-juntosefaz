@@ -31,6 +31,8 @@ COPY --from=builder --chown=node:node /app/prisma ./prisma
 COPY --chown=node:node src/views ./src/views
 COPY --chown=node:node public ./public
 COPY --chown=node:node storage ./storage
+# Especificação OpenAPI usada pela página /api/docs
+COPY --chown=node:node docs/openapi.yaml ./docs/openapi.yaml
 
 USER node
 
