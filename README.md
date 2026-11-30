@@ -64,6 +64,8 @@ pedidos, estorno e entrega do arquivo.
 - **Simulador de pagamento** (aprovar ou recusar), porque o Pix do ambiente de testes não
   pode ser pago de verdade. Só existe com `ENABLE_SIMULATOR=true`; em produção real, fica
   desligado.
+- **Pix com prazo:** o pedido aguardando mostra até quando o Pix vale (30 min por padrão);
+  vencido, a loja expira o pagamento no gateway e o pedido vira "Expirado".
 - **Download liberado só com o pagamento aprovado** e só para o dono do pedido.
 - "Meus pedidos": histórico com o selo de status de cada compra e a linha do tempo de
   cada mudança (de onde veio: API, webhook ou gateway).
@@ -308,7 +310,7 @@ src/
 ├─ docs/               # Swagger UI
 └─ views/              # templates EJS
 prisma/                # schema, migrations e seed
-tests/                 # 146 testes automáticos (um por caso)
+tests/                 # 150 testes automáticos (um por caso)
 e2e/                   # 3 testes no navegador (Playwright)
 deploy/                # produção: compose, Caddy, script de deploy
 docs/                  # contrato, casos de teste, gateway, deploy, guia de estilo
@@ -373,7 +375,7 @@ npm run dev
 
 ```bash
 docker compose up -d db-test   # PostgreSQL de testes (porta 5433)
-npm test                       # 146 testes (1 pulado sem token: GW-09, a chamada real ao staging)
+npm test                       # 150 testes (1 pulado sem token: GW-09, a chamada real ao staging)
 npm run casos                  # confere se todo caso de teste tem um teste
 npm run lint
 
@@ -400,6 +402,7 @@ e2e/app.sh down
 | `NODE_ENV` | `development` | `development`, `test` ou `production` |
 | `TRUST_PROXY` | `false` | `true` só atrás de proxy reverso (ex.: Caddy) |
 | `DEMO_ACCOUNT` | `false` | `true` cria e libera a conta de demonstração |
+| `PIX_EXPIRATION_MINUTES` | `30` | Prazo do Pix aguardando antes de expirar |
 | `ENABLE_SIMULATOR` | `false` | `true` liga o simulador de pagamento (ligado na demo; desligado em produção real) |
 
 Segredos ficam **só** no `.env` local e no `.env.prod` do servidor, nunca no repositório.
@@ -448,7 +451,7 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
    (vermelho) e o código depois (verde). Assim, a saída do `npm test` é a lista de regras.
 3. `npm run casos` falha se alguma regra ficar sem teste, ou se algum teste não tiver regra.
 
-**150 casos** (149 automáticos + 1 conferência visual):
+**154 casos** (153 automáticos + 1 conferência visual):
 
 | Grupo | Casos | O que cobre |
 | --- | --- | --- |
@@ -458,9 +461,9 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
 | PROD | 3 | Catálogo |
 | AUTH | 18 | Cadastro, login, sessão, bcrypt, limite de tentativas, proxy |
 | DEMO | 5 | Conta de demonstração ligada e desligada, seed |
-| PED | 34 | Checkout, compra, estorno, cancelamento, download, dono do pedido, falhas do gateway, concorrência |
+| PED | 37 | Checkout, compra, estorno, cancelamento, expiração do Pix, download, dono do pedido, falhas do gateway, concorrência |
 | WH | 19 | Assinatura, idempotência, eventos, simulador (e simulador desligado) |
-| UI | 25 | Telas, checkout, ilustrações, QR do Pix, rótulos de status, XSS, redirecionamento seguro, fuso horário, tema |
+| UI | 26 | Telas, checkout, ilustrações, QR do Pix, rótulos de status, XSS, redirecionamento seguro, fuso horário, tema |
 | E2E | 3 | No navegador, contra o staging real: compra completa, estorno, conta demo e cancelamento |
 | DOC | 1 | Swagger completo em relação ao contrato |
 
@@ -600,7 +603,7 @@ aprovava.
 - **Defini o produto e a arquitetura:** a loja de produtos digitais, o gateway Juntos Se
   Faz, a stack (Node, Express, TypeScript, EJS, PostgreSQL, Docker), as regras de negócio
   (compra só com login, download só com pagamento aprovado) e o deploy na AWS.
-- **Aprovei, uma a uma, as 150 regras de comportamento** (os casos de teste em português)
+- **Aprovei, uma a uma, as 154 regras de comportamento** (os casos de teste em português)
   antes de qualquer linha de código, e decidi cada regra nova que surgiu nas revisões.
 - **Montei o processo de qualidade:** TDD a partir dessas regras, revisão por um modelo de
   outro fornecedor (quem escreve não revisa), um revisor dedicado aos testes e teste de
@@ -673,7 +676,7 @@ implementação.
 | Documento | Conteúdo |
 | --- | --- |
 | [`docs/api-contrato.md`](docs/api-contrato.md) | Contrato da API: rotas, erros, status, banco, variáveis |
-| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 150 regras em português |
+| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 154 regras em português |
 | [`docs/gateway-juntosefaz.md`](docs/gateway-juntosefaz.md) | Reconhecimento do gateway e implicações |
 | [`docs/gateway-validacao.md`](docs/gateway-validacao.md) | Verificações reais no staging e limitações contornadas |
 | [`docs/deploy.md`](docs/deploy.md) | Deploy na AWS, medição de memória, custos |
