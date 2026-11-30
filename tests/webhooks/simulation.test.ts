@@ -276,4 +276,60 @@ describe('WH — Simulador de pagamento', () => {
     expect(atual.status).toBe('pending');
     expect(await prisma.orderEvent.count({ where: { orderId: order.id } })).toBe(0);
   });
+
+  it('WH-20 — Simular o pagamento de um Pix vencido responde 409 sem aprovar: o pedido vira "expirado" (ou continua aguardando, se o gateway falhar ao expirar)', async () => {
+    const user = await criarUsuario();
+    const criadoEm = new Date(Date.now() - 31 * 60 * 1000); // passou dos 30 min padrão
+
+    // 1) Gateway ok: não aprova, expira no gateway e o pedido vira "expirado"
+    const { app, gateway, entregas } = montarApp();
+    const vencido = await criarPedido({
+      status: 'pending',
+      userId: user.id,
+      gatewayPaymentId: 'pay_vencido_wh20',
+      createdAt: criadoEm,
+    });
+    const agent = request.agent(app);
+    await loginComo(agent, user);
+
+    const res = await agent.post(rota(vencido.id)).send({ result: 'approved' });
+    expect(res.status).toBe(409);
+    expect(gateway.calls.map((c) => c.method)).not.toContain('approvePayment');
+    expect(gateway.calls).toContainEqual({
+      method: 'expirePayment',
+      args: { paymentId: 'pay_vencido_wh20' },
+    });
+    expect(entregas).toHaveLength(0);
+    const depois = await prisma.order.findUniqueOrThrow({ where: { id: vencido.id } });
+    expect(depois.status).toBe('expired');
+
+    // 2) Gateway falha ao expirar: continua 409, nada aprovado e o pedido segue aguardando
+    class GatewayQueNaoExpira extends FakeGateway {
+      override async expirePayment(): Promise<never> {
+        throw new GatewayUnavailableError();
+      }
+    }
+    const falho = new GatewayQueNaoExpira();
+    const ctx2 = montarApp(falho);
+    const vencido2 = await criarPedido({
+      status: 'pending',
+      userId: user.id,
+      gatewayPaymentId: 'pay_vencido_wh20_b',
+      createdAt: criadoEm,
+    });
+    const agent2 = request.agent(ctx2.app);
+    await loginComo(agent2, user);
+
+    const res2 = await agent2.post(rota(vencido2.id)).send({ result: 'approved' });
+    expect(res2.status).toBe(409);
+    expect(falho.calls.map((c) => c.method)).not.toContain('approvePayment');
+    expect(ctx2.entregas).toHaveLength(0);
+    const depois2 = await prisma.order.findUniqueOrThrow({ where: { id: vencido2.id } });
+    expect(depois2.status).toBe('pending');
+
+    // 3) Pix ainda no prazo continua sendo aprovado normalmente
+    const noPrazo = await criarPedido({ status: 'pending', userId: user.id });
+    const res3 = await agent.post(rota(noPrazo.id)).send({ result: 'approved' });
+    expect(res3.status).toBe(202);
+  });
 });

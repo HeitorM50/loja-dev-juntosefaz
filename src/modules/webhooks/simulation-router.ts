@@ -20,13 +20,15 @@ import { GatewayError, type PaymentGateway } from '../../gateway/types';
 import { logger } from '../../logger';
 import { requireAuth } from '../../middlewares/require-auth';
 import { serializeOrderWithHistory } from '../orders/serializer';
+import { expirarDentroDaTrava, isPixExpired } from '../orders/expiration';
+import { comTravaDoPedido } from '../orders/order-lock';
 import type { WebhookEventPayload } from './router';
 import { sign } from './signature';
 
-// Simulador de pagamento (tarefa #3): POST /api/orders/:id/simulate-payment.
-// Só existe com ENABLE_SIMULATOR=true (D42); desligado, responde 404 como rota inexistente.
-// Fica na pasta de webhooks, mas é montado em /api/orders ao lado do router de pedidos,
-// para que pedidos (#2) e webhook (#3) não editem o mesmo arquivo.
+// Simulador de pagamento: POST /api/orders/:id/simulate-payment.
+// Só existe com ENABLE_SIMULATOR=true; desligado, responde 404 como rota inexistente.
+// Fica na pasta de webhooks porque faz o papel do gateway (assina e envia o webhook), mas é
+// montado em /api/orders ao lado do router de pedidos: o módulo de pedidos não depende do webhook.
 
 export interface WebhookDeliveryResult {
   status: number;
@@ -59,8 +61,6 @@ function getDeliverWebhook(app: Application): DeliverWebhook {
 
 const paramsSchema = z.object({ id: z.string().uuid('id deve ser um UUID') });
 const bodySchema = z.object({ result: z.enum(['approved', 'declined']) });
-
-const SIMULATION_TX_TIMEOUT_MS = 20000;
 
 type SimulationResult = z.infer<typeof bodySchema>['result'];
 
@@ -163,32 +163,34 @@ simulationRouter.post('/:id/simulate-payment', requireSimulatorEnabled, requireA
     throw new NotFoundError('Pedido não encontrado');
   }
 
-  const expectedStatus = result;
+  // Relógio injetável nos testes (mesmo ponto usado pela expiração ao consultar o pedido)
+  const now = (req.app.locals.now as (() => Date) | undefined)?.() ?? new Date();
 
-  // Serializa as ações sobre o mesmo pedido (simular aprovar/recusar, estorno da #2) com
-  // advisory lock: sem ele, duas simulações simultâneas passam juntas na checagem "pending".
-  // A trava vale até o fim da transação e cobre reler → checar → gateway → webhook.
-  // O handler do webhook NÃO pega esta trava (ele roda por outra conexão e travaria
-  // esperando o simulador, que espera o webhook).
-  await db.$transaction(
-    async (tx) => {
-      // Versão "try": quem não pega a trava responde 409 na hora, sem segurar conexão na fila
-      // (esperar esgotava o pool de conexões em máquinas pequenas, como o CI e a EC2)
-      const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`
-        SELECT pg_try_advisory_xact_lock(hashtext(${'order-action:' + owned.id})) AS locked`;
-      if (!locked) {
-        throw new InvalidTransitionError('Já existe uma operação em andamento para este pedido');
-      }
-
+  // A trava cobre reler → checar → gateway → webhook: duas simulações (ou simular e estornar)
+  // ao mesmo tempo no mesmo pedido não passam juntas pela checagem de "aguardando"
+  const outcome = await comTravaDoPedido<'simulated' | 'expired'>(db, owned.id, {
+    seOcupada: () => {
+      throw new InvalidTransitionError('Já existe uma operação em andamento para este pedido');
+    },
+    executar: async (tx) => {
       const order = await tx.order.findUniqueOrThrow({
         where: { id: owned.id },
-        select: { id: true, status: true, gatewayPaymentId: true },
+        select: { id: true, status: true, gatewayPaymentId: true, createdAt: true },
       });
       if (order.status !== 'pending') {
         throw new InvalidTransitionError('O pedido não está aguardando pagamento');
       }
       if (!order.gatewayPaymentId) {
         throw new InvalidTransitionError('O pedido não tem pagamento no gateway');
+      }
+
+      // Pix vencido não pode ser pago, mesmo que ninguém tenha aberto o pedido depois do prazo
+      if (isPixExpired(order, env.PIX_EXPIRATION_MINUTES, now)) {
+        await expirarDentroDaTrava(tx, gateway, {
+          id: order.id,
+          gatewayPaymentId: order.gatewayPaymentId,
+        });
+        return 'expired';
       }
 
       await callGateway(gateway, result, order.id, order.gatewayPaymentId);
@@ -199,22 +201,27 @@ simulationRouter.post('/:id/simulate-payment', requireSimulatorEnabled, requireA
         where: { id: order.id },
         select: { status: true },
       });
-      if (after.status !== expectedStatus) {
+      if (after.status !== result) {
         logger.warn('Webhook simulado não aplicou o status esperado', {
           orderId: order.id,
-          expected: expectedStatus,
+          expected: result,
           actual: after.status,
         });
         throw new InvalidTransitionError('O status do pedido mudou durante a simulação');
       }
+      return 'simulated';
     },
-    { timeout: SIMULATION_TX_TIMEOUT_MS },
-  );
+  });
+
+  // Lançado só depois do commit, para a expiração acima ficar gravada
+  if (outcome === 'expired') {
+    throw new InvalidTransitionError('O Pix deste pedido venceu e não pode mais ser pago');
+  }
 
   // 3) Devolve o pedido já com o status que o webhook aplicou
   const updated = await db.order.findUniqueOrThrow({
     where: { id: owned.id },
-    // Mesmo include do módulo de pedidos: a resposta sai no formato único do contrato (D23)
+    // Mesmo include do módulo de pedidos: a resposta sai no formato único do contrato
     include: {
       product: { select: { slug: true, title: true } },
       events: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },

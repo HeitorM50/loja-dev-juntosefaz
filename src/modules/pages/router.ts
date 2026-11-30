@@ -7,7 +7,7 @@ import {
   calcularExpiracaoPix,
   DEFAULT_PIX_EXPIRATION_MINUTES,
 } from '../orders/serializer';
-import { expirarSeVencido } from '../orders/service';
+import { expirarSeVencido } from '../orders/expiration';
 import {
   buscarPedidoDoUsuario,
   buscarProdutoPorSlug,

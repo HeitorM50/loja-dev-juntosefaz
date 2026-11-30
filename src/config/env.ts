@@ -51,7 +51,7 @@ const envSchema = z
         return z.NEVER;
       }
     }),
-    // Simulador de pagamento (D42): desligado por padrão; sem ele, a rota responde 404
+    // Simulador de pagamento: desligado por padrão; sem ele, a rota responde 404
     ENABLE_SIMULATOR: z.unknown().transform((value, ctx) => {
       try {
         return parseBooleanFlag(value, 'ENABLE_SIMULATOR');
@@ -66,7 +66,7 @@ const envSchema = z
         return z.NEVER;
       }
     }),
-    // Prazo de validade do Pix pendente em minutos (D44; padrão 30)
+    // Prazo de validade do Pix pendente em minutos (padrão 30)
     PIX_EXPIRATION_MINUTES: z.coerce
       .number({
         invalid_type_error:

@@ -1,7 +1,7 @@
 import { constants as fsConstants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { OrderStatus, PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { canTransition } from '../../domain/payment-status';
 import {
   InvalidTransitionError,
@@ -13,10 +13,11 @@ import type {
   PaymentGateway,
   PixPaymentResult,
 } from '../../gateway/types';
-import { logger, maskSecrets } from '../../logger';
+import { logger } from '../../logger';
 import { transicionarPedido } from '../../services/order-status';
+import { expirarSeVencido } from './expiration';
+import { comTravaDoPedido } from './order-lock';
 import {
-  calcularExpiracaoPix,
   DEFAULT_PIX_EXPIRATION_MINUTES,
   serializeOrder,
   serializeOrderWithHistory,
@@ -40,128 +41,6 @@ export interface CreateOrderParams {
   db: PrismaClient;
   gateway: PaymentGateway;
   expirationMinutes?: number;
-}
-
-export interface ExpireCandidateOrder {
-  id: string;
-  status: OrderStatus;
-  createdAt: Date;
-}
-
-export interface ExpireIfDueOptions {
-  db: PrismaClient;
-  gateway: PaymentGateway;
-  expirationMinutes?: number;
-  now?: Date | (() => Date);
-  secrets?: string[];
-}
-
-export function isPixExpired(
-  order: Pick<ExpireCandidateOrder, 'status' | 'createdAt'>,
-  expirationMinutes: number = DEFAULT_PIX_EXPIRATION_MINUTES,
-  now: Date = new Date(),
-): boolean {
-  if (order.status !== 'pending') {
-    return false;
-  }
-  return (
-    calcularExpiracaoPix(order.createdAt, expirationMinutes).getTime() <
-    now.getTime()
-  );
-}
-
-// Expira um Pix aguardando cujo prazo já venceu (D44), reutilizada nas consultas da API e das telas.
-// Usa a mesma trava por pedido das demais ações; se ocupada, não retorna 409 e devolve o pedido como está.
-export async function expirarSeVencido(
-  order: ExpireCandidateOrder,
-  options: ExpireIfDueOptions,
-): Promise<boolean> {
-  const expirationMinutes =
-    options.expirationMinutes ?? DEFAULT_PIX_EXPIRATION_MINUTES;
-  const resolvedNow =
-    typeof options.now === 'function'
-      ? options.now()
-      : (options.now ?? new Date());
-
-  if (!isPixExpired(order, expirationMinutes, resolvedNow)) {
-    return false;
-  }
-
-  return options.db.$transaction(
-    async (tx) => {
-      const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`
-        SELECT pg_try_advisory_xact_lock(hashtext(${'order-action:' + order.id})) AS locked`;
-
-      if (!locked) {
-        return false;
-      }
-
-      const current = await tx.order.findUnique({
-        where: { id: order.id },
-        select: {
-          id: true,
-          status: true,
-          createdAt: true,
-          gatewayPaymentId: true,
-        },
-      });
-
-      if (!current) {
-        return false;
-      }
-
-      if (current.status !== 'pending') {
-        return current.status !== order.status;
-      }
-
-      if (!isPixExpired(current, expirationMinutes, resolvedNow)) {
-        return false;
-      }
-
-      if (!current.gatewayPaymentId) {
-        logger.error('Pedido pendente vencido sem gatewayPaymentId ao expirar', {
-          orderId: current.id,
-        });
-        return false;
-      }
-
-      try {
-        await options.gateway.expirePayment(current.gatewayPaymentId);
-      } catch (err) {
-        // Se o gateway falhar, o pedido continua aguardando para nova tentativa na próxima consulta
-        const secrets = options.secrets ?? [];
-        const safeError =
-          err instanceof Error
-            ? { name: err.name, message: maskSecrets(err.message, secrets) }
-            : maskSecrets(String(err), secrets);
-        logger.error('Falha ao expirar pagamento Pix no gateway', {
-          orderId: current.id,
-          error: safeError,
-        });
-        return false;
-      }
-
-      try {
-        const { changed } = await transicionarPedido(
-          current.id,
-          'expired',
-          'gateway',
-          tx,
-        );
-        return changed;
-      } catch (err) {
-        if (err instanceof InvalidTransitionError) {
-          logger.warn(
-            'Status do pedido mudou antes de concluir a expiração do Pix',
-            { orderId: current.id },
-          );
-          return true;
-        }
-        throw err;
-      }
-    },
-    { timeout: 20000 },
-  );
 }
 
 export async function createOrder({
@@ -331,161 +210,103 @@ export async function getUserOrderById(
   return serializeOrderWithHistory(order, expirationMinutes);
 }
 
-export async function refundUserOrder(
-  userId: string,
-  orderId: string,
-  db: PrismaClient,
-  gateway: PaymentGateway,
-): Promise<SerializedOrder> {
-  // Advisory lock por pedido (mesma chave do simulador) impede estornos concorrentes no gateway.
-  // Usa a versão "try": quem não pega a trava responde 409 na hora, em vez de ficar na fila
-  // segurando uma conexão do pool. Esperar na fila esgotava o pool (o vencedor precisa de uma
-  // segunda conexão para gravar o status) e quebrava em máquinas com poucas CPUs, como o CI.
-  return db.$transaction(
-    async (tx) => {
-      const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`
-        SELECT pg_try_advisory_xact_lock(hashtext(${'order-action:' + orderId})) AS locked`;
+type DonoAcao = 'refunded' | 'cancelled';
 
-      if (!locked) {
-        // Confere o dono antes do 409, para não revelar que o pedido de outro usuário existe
-        const own = await tx.order.findFirst({
-          where: { id: orderId, userId },
-          select: { id: true },
-        });
-        if (!own) {
-          throw new NotFoundError('Pedido não encontrado');
-        }
-        throw new InvalidTransitionError(
-          'Já existe uma operação em andamento para este pedido',
-        );
-      }
-
-      const order = await tx.order.findFirst({
-        where: { id: orderId, userId },
-        include: {
-          product: { select: publicOrderProductSelect },
-        },
-      });
-
-      if (!order) {
-        throw new NotFoundError('Pedido não encontrado');
-      }
-
-      // Valida na máquina de estados antes de acionar o gateway
-      if (!canTransition(order.status, 'refunded')) {
-        throw new InvalidTransitionError(
-          `Não é possível estornar um pedido com status "${order.status}"`,
-        );
-      }
-
-      if (!order.gatewayPaymentId) {
-        logger.error('Pedido aprovado sem gatewayPaymentId ao tentar estornar', {
-          orderId: order.id,
-        });
-        throw new PaymentProviderError();
-      }
-
-      try {
-        await gateway.refundPayment(order.gatewayPaymentId);
-      } catch (err) {
-        logger.error('Falha ao estornar pagamento no gateway', {
-          orderId: order.id,
-          error: err,
-        });
-        throw new PaymentProviderError();
-      }
-
-      const { order: updatedOrder } = await transicionarPedido(
-        order.id,
-        'refunded',
-        'api',
-        tx,
-      );
-
-      return serializeOrder({
-        ...updatedOrder,
-        product: order.product,
-      });
-    },
-    { timeout: 20000 },
-  );
+interface AcaoDoDono {
+  destino: DonoAcao;
+  verbo: string;
+  chamarGateway: (gateway: PaymentGateway, paymentId: string) => Promise<unknown>;
 }
 
-export async function cancelUserOrder(
+const ESTORNO: AcaoDoDono = {
+  destino: 'refunded',
+  verbo: 'estornar',
+  chamarGateway: (gateway, paymentId) => gateway.refundPayment(paymentId),
+};
+
+const CANCELAMENTO: AcaoDoDono = {
+  destino: 'cancelled',
+  verbo: 'cancelar',
+  chamarGateway: (gateway, paymentId) => gateway.cancelPayment(paymentId),
+};
+
+// Estorno e cancelamento seguem o mesmo roteiro, sob a trava do pedido:
+// conferir dono → validar na máquina de estados → gateway → gravar o status.
+// Se o gateway falhar, nada muda no banco.
+async function executarAcaoDoDono(
+  acao: AcaoDoDono,
   userId: string,
   orderId: string,
   db: PrismaClient,
   gateway: PaymentGateway,
 ): Promise<SerializedOrder> {
-  // Mesma trava por pedido usada no estorno e no simulador: impede cancelar e simular ao mesmo tempo
-  return db.$transaction(
-    async (tx) => {
-      const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`
-        SELECT pg_try_advisory_xact_lock(hashtext(${'order-action:' + orderId})) AS locked`;
-
-      if (!locked) {
-        // Confere o dono antes do 409, para não revelar que o pedido de outro usuário existe
-        const own = await tx.order.findFirst({
-          where: { id: orderId, userId },
-          select: { id: true },
-        });
-        if (!own) {
-          throw new NotFoundError('Pedido não encontrado');
-        }
-        throw new InvalidTransitionError(
-          'Já existe uma operação em andamento para este pedido',
-        );
+  return comTravaDoPedido(db, orderId, {
+    seOcupada: async (tx) => {
+      // Confere o dono antes do 409, para não revelar que o pedido de outro usuário existe
+      const own = await tx.order.findFirst({
+        where: { id: orderId, userId },
+        select: { id: true },
+      });
+      if (!own) {
+        throw new NotFoundError('Pedido não encontrado');
       }
-
+      throw new InvalidTransitionError('Já existe uma operação em andamento para este pedido');
+    },
+    executar: async (tx) => {
       const order = await tx.order.findFirst({
         where: { id: orderId, userId },
-        include: {
-          product: { select: publicOrderProductSelect },
-        },
+        include: { product: { select: publicOrderProductSelect } },
       });
 
       if (!order) {
         throw new NotFoundError('Pedido não encontrado');
       }
 
-      // Só pedido aguardando pagamento pode ser cancelado (máquina de estados)
-      if (!canTransition(order.status, 'cancelled')) {
+      if (!canTransition(order.status, acao.destino)) {
         throw new InvalidTransitionError(
-          `Não é possível cancelar um pedido com status "${order.status}"`,
+          `Não é possível ${acao.verbo} um pedido com status "${order.status}"`,
         );
       }
 
       if (!order.gatewayPaymentId) {
-        logger.error('Pedido pendente sem gatewayPaymentId ao tentar cancelar', {
+        logger.error(`Pedido sem gatewayPaymentId ao tentar ${acao.verbo}`, {
           orderId: order.id,
         });
         throw new PaymentProviderError();
       }
 
       try {
-        await gateway.cancelPayment(order.gatewayPaymentId);
+        await acao.chamarGateway(gateway, order.gatewayPaymentId);
       } catch (err) {
-        logger.error('Falha ao cancelar pagamento no gateway', {
+        logger.error(`Falha ao ${acao.verbo} pagamento no gateway`, {
           orderId: order.id,
           error: err,
         });
         throw new PaymentProviderError();
       }
 
-      const { order: updatedOrder } = await transicionarPedido(
-        order.id,
-        'cancelled',
-        'api',
-        tx,
-      );
-
-      return serializeOrder({
-        ...updatedOrder,
-        product: order.product,
-      });
+      const { order: updatedOrder } = await transicionarPedido(order.id, acao.destino, 'api', tx);
+      return serializeOrder({ ...updatedOrder, product: order.product });
     },
-    { timeout: 20000 },
-  );
+  });
+}
+
+export function refundUserOrder(
+  userId: string,
+  orderId: string,
+  db: PrismaClient,
+  gateway: PaymentGateway,
+): Promise<SerializedOrder> {
+  return executarAcaoDoDono(ESTORNO, userId, orderId, db, gateway);
+}
+
+export function cancelUserOrder(
+  userId: string,
+  orderId: string,
+  db: PrismaClient,
+  gateway: PaymentGateway,
+): Promise<SerializedOrder> {
+  return executarAcaoDoDono(CANCELAMENTO, userId, orderId, db, gateway);
 }
 
 export interface DownloadFileTarget {

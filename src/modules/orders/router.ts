@@ -52,7 +52,7 @@ function getSecrets(req: Request): string[] {
   return env?.JSF_API_TOKEN ? [env.JSF_API_TOKEN] : [];
 }
 
-// Rotas da API de pedidos (POST /:id/simulate-payment fica no simulationRouter, tarefa #3)
+// Rotas da API de pedidos (POST /:id/simulate-payment fica no simulationRouter)
 export const ordersRouter = Router();
 
 ordersRouter.post('/', requireAuth, createOrderRateLimiter, async (req, res) => {

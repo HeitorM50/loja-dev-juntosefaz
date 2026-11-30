@@ -2,7 +2,7 @@ import type { Order, OrderEvent } from '@prisma/client';
 
 export const DEFAULT_PIX_EXPIRATION_MINUTES = 30;
 
-// Calcula o instante em que o Pix vence a partir da criação do pedido (D44)
+// Calcula o instante em que o Pix vence a partir da criação do pedido
 export function calcularExpiracaoPix(
   createdAt: Date,
   expirationMinutes: number = DEFAULT_PIX_EXPIRATION_MINUTES,

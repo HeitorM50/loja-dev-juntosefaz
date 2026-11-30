@@ -79,7 +79,7 @@ export function createApp(deps: AppDependencies): Express {
   });
 
   // Rota exclusiva para testes automatizados (NODE_ENV=test): grava req.session.userId
-  // sem depender das rotas de login (tarefa #4). Em produção/dev responde 404.
+  // sem depender das rotas de login. Em produção/dev responde 404.
   if (env.NODE_ENV === 'test') {
     app.post('/__test/login', (req, res, next) => {
       const userId =

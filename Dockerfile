@@ -1,4 +1,4 @@
-# Estágio de build: instala dependências, gera Prisma Client e compila TypeScript
+# Estágio de build: instala dependências, gera Prisma Client, compila TypeScript e remove o que é só de desenvolvimento
 FROM node:22-slim AS builder
 
 RUN apt-get update -y && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
@@ -14,6 +14,10 @@ RUN npx prisma generate
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
+
+# Remove as dependências de desenvolvimento (testes, lint, Playwright): a imagem leva só o que roda.
+# prisma (migrações) e tsx (seed) são dependências de produção porque rodam na subida do container.
+RUN npm prune --omit=dev
 
 # Estágio de execução: imagem enxuta rodando com usuário não-root
 FROM node:22-slim AS runner
