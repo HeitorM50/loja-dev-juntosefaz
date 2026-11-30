@@ -51,6 +51,19 @@
         Copie o código Pix abaixo ou use os botões de simulação para testar o fluxo de aprovação em tempo real.
       </p>
 
+      <% if (qrPix) { %>
+        <figure class="pix-qr">
+          <img
+            class="pix-qr__img"
+            src="<%= qrPix %>"
+            alt="QR code Pix deste pedido, de teste e não pagável"
+            width="184"
+            height="184"
+          />
+          <figcaption class="pix-qr__label">QR de teste · não pagável</figcaption>
+        </figure>
+      <% } %>
+
       <% if (order.pixCode) { %>
         <div class="pix-box">
           <label class="sr-only" for="pix-code-input">Código Pix copia e cola</label>

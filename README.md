@@ -51,8 +51,9 @@ pedidos, estorno e entrega do arquivo.
 - Catálogo e página de produto, com preço em reais.
 - Cadastro, login e logout (sessão em cookie protegido).
 - Compra com **Pix** gerado pelo gateway Juntos Se Faz.
-- Tela do pedido com o **status atualizado automaticamente** (a cada 5 s), o código Pix
-  com botão de copiar e uma trilha *pedido → pagamento → download*.
+- Tela do pedido com o **status atualizado automaticamente** (a cada 5 s), o **QR code
+  do Pix** (gerado no servidor a partir do código do gateway, marcado como de teste e não
+  pagável), o código com botão de copiar e uma trilha *pedido → pagamento → download*.
 - **Simulador de pagamento** (aprovar ou recusar), porque o Pix do ambiente de testes não
   pode ser pago de verdade.
 - **Download liberado só com o pagamento aprovado** e só para o dono do pedido.
@@ -220,7 +221,7 @@ src/
 ├─ docs/               # Swagger UI
 └─ views/              # templates EJS
 prisma/                # schema, migrations e seed
-tests/                 # 123 testes automáticos (um por caso)
+tests/                 # 124 testes automáticos (um por caso)
 deploy/                # produção: compose, Caddy, script de deploy
 docs/                  # contrato, casos de teste, gateway, deploy, guia de estilo
 ```
@@ -283,7 +284,7 @@ npm run dev
 
 ```bash
 docker compose up -d db-test   # PostgreSQL de testes (porta 5433)
-npm test                       # 123 testes
+npm test                       # 124 testes
 npm run casos                  # confere se todo caso de teste tem um teste
 npm run lint
 ```
@@ -349,7 +350,7 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
    (vermelho) e o código depois (verde). Assim, a saída do `npm test` é a lista de regras.
 3. `npm run casos` falha se alguma regra ficar sem teste, ou se algum teste não tiver regra.
 
-**124 casos** (123 automáticos + 1 conferência visual):
+**125 casos** (124 automáticos + 1 conferência visual):
 
 | Grupo | Casos | O que cobre |
 | --- | --- | --- |
@@ -360,7 +361,7 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
 | AUTH | 18 | Cadastro, login, sessão, bcrypt, limite de tentativas, proxy |
 | PED | 28 | Compra, estorno, download, dono do pedido, falhas do gateway, concorrência |
 | WH | 18 | Assinatura, idempotência, eventos, simulador |
-| UI | 19 | Telas, ilustrações, rótulos de status, XSS, redirecionamento seguro, responsividade |
+| UI | 20 | Telas, ilustrações, QR do Pix, rótulos de status, XSS, redirecionamento seguro, responsividade |
 | DOC | 1 | Swagger completo em relação ao contrato |
 
 Além do TDD:
@@ -452,7 +453,7 @@ aprovava.
 - **Defini o produto e a arquitetura:** a loja de produtos digitais, o gateway Juntos Se
   Faz, a stack (Node, Express, TypeScript, EJS, PostgreSQL, Docker), as regras de negócio
   (compra só com login, download só com pagamento aprovado) e o deploy na AWS.
-- **Aprovei, uma a uma, as 124 regras de comportamento** (os casos de teste em português)
+- **Aprovei, uma a uma, as 125 regras de comportamento** (os casos de teste em português)
   antes de qualquer linha de código, e decidi cada regra nova que surgiu nas revisões.
 - **Montei o processo de qualidade:** TDD a partir dessas regras, revisão por um modelo de
   outro fornecedor (quem escreve não revisa), um revisor dedicado aos testes e teste de
@@ -514,7 +515,7 @@ implementação.
 | Documento | Conteúdo |
 | --- | --- |
 | [`docs/api-contrato.md`](docs/api-contrato.md) | Contrato da API: rotas, erros, status, banco, variáveis |
-| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 124 regras em português |
+| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 125 regras em português |
 | [`docs/gateway-juntosefaz.md`](docs/gateway-juntosefaz.md) | Reconhecimento do gateway e implicações |
 | [`docs/deploy.md`](docs/deploy.md) | Deploy na AWS, medição de memória, custos |
 | [`docs/guia-de-estilo.md`](docs/guia-de-estilo.md) | Identidade visual "painel" |

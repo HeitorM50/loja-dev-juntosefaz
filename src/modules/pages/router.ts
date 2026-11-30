@@ -18,6 +18,7 @@ import {
   siglaProduto,
 } from './status-labels';
 import { imagemProduto } from './product-images';
+import { qrPixDataUri } from './pix-qrcode';
 
 export const pagesRouter = Router();
 
@@ -201,10 +202,16 @@ pagesRouter.get('/pedidos/:id', async (req, res, next) => {
       return;
     }
 
+    // QR só enquanto o pedido espera o pagamento (UI-20)
+    const qrPix =
+      order.status === 'pending' && order.pixCode
+        ? await qrPixDataUri(order.pixCode)
+        : null;
+
     renderPage(req, res, next, 'order-detail', {
       title: `Pedido #${order.id.slice(0, 8)} — Loja Dev`,
       scripts: ['/js/order.js'],
-      data: { order },
+      data: { order, qrPix },
     });
   } catch (err) {
     next(err);
