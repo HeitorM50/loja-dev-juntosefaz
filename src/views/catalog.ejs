@@ -27,11 +27,13 @@
   <% const destaque = products[products.length - 1]; %>
   <% if (destaque) { %>
     <div class="hero__object">
-      <%- include('partials/module', {
+      <%- include('partials/product-visual', {
+        slug: destaque.slug,
         codigo: 'LD-' + siglaProduto(destaque.slug),
         glifo: siglaProduto(destaque.slug) + '//',
         chip: String(products.length).padStart(2, '0'),
         variante: 0,
+        eager: true,
       }) %>
     </div>
   <% } %>
@@ -64,7 +66,8 @@
         <% const sigla = siglaProduto(product.slug); %>
         <li class="product-card">
           <div class="product-card__thumb">
-            <%- include('partials/module', {
+            <%- include('partials/product-visual', {
+              slug: product.slug,
               codigo: 'LD-' + sigla,
               glifo: sigla + '//',
               chip: String(i + 1).padStart(2, '0'),
