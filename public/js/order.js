@@ -12,6 +12,7 @@
     failed: 'Falhou',
     expired: 'Expirado',
     refunded: 'Estornado',
+    cancelled: 'Cancelado',
   };
 
   const STATUS_CLASSES = {
@@ -21,6 +22,7 @@
     failed: 'badge--failed',
     expired: 'badge--expired',
     refunded: 'badge--refunded',
+    cancelled: 'badge--cancelled',
   };
 
   const SOURCE_LABELS = {
@@ -198,7 +200,7 @@
     if (currentStatus !== 'pending') {
       stopPolling();
       if (pendingSection) {
-        pendingSection.hidden = true;
+        pendingSection.remove();
       }
     }
 
@@ -312,6 +314,77 @@
       }
     });
   });
+
+  // Botão de cancelamento com confirmação em dois cliques na própria página (D37, UI-21)
+  const cancelBtn = root.querySelector('[data-action="cancel-order"]');
+  const cancelConfirm = root.querySelector('[data-cancel-confirm]');
+  const confirmCancelBtn = root.querySelector(
+    '[data-action="confirm-cancel-order"]',
+  );
+  const abortCancelBtn = root.querySelector(
+    '[data-action="abort-cancel-order"]',
+  );
+
+  if (cancelBtn && cancelConfirm && confirmCancelBtn) {
+    cancelBtn.addEventListener('click', function () {
+      clearAlert();
+      cancelBtn.hidden = true;
+      cancelConfirm.hidden = false;
+      confirmCancelBtn.focus();
+    });
+
+    if (abortCancelBtn) {
+      abortCancelBtn.addEventListener('click', function () {
+        cancelConfirm.hidden = true;
+        cancelBtn.hidden = false;
+        cancelBtn.focus();
+      });
+    }
+
+    confirmCancelBtn.addEventListener('click', async function () {
+      clearAlert();
+      confirmCancelBtn.disabled = true;
+      if (abortCancelBtn) abortCancelBtn.disabled = true;
+      simulateButtons.forEach(function (b) {
+        b.disabled = true;
+      });
+
+      try {
+        const result = await apiRequest(
+          '/api/orders/' + encodeURIComponent(orderId) + '/cancel',
+          { method: 'POST' },
+        );
+
+        if (!result.ok) {
+          const apiErr = result.data && result.data.error;
+          showAlert(
+            (apiErr && apiErr.message) ||
+              'Não foi possível cancelar o pedido.',
+            'error',
+          );
+          confirmCancelBtn.disabled = false;
+          if (abortCancelBtn) abortCancelBtn.disabled = false;
+          simulateButtons.forEach(function (b) {
+            b.disabled = false;
+          });
+          return;
+        }
+
+        if (result.data && result.data.order) {
+          applyOrderStatus(result.data.order);
+        }
+        await refreshOrderStatus();
+        showAlert('Pedido cancelado com sucesso.', 'info');
+      } catch {
+        showAlert('Erro de conexão ao cancelar o pedido.', 'error');
+        confirmCancelBtn.disabled = false;
+        if (abortCancelBtn) abortCancelBtn.disabled = false;
+        simulateButtons.forEach(function (b) {
+          b.disabled = false;
+        });
+      }
+    });
+  }
 
   // Botão de estorno (opcional quando aprovado)
   bindRefundButton(root.querySelector('[data-action="refund-order"]'));

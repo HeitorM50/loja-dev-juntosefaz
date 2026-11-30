@@ -37,13 +37,13 @@
 
 ## Status do pedido
 
-`pending` · `approved` · `declined` · `failed` · `expired` · `refunded`
+`pending` · `approved` · `declined` · `failed` · `expired` · `refunded` · `cancelled`
 
-| De        | Para permitido                              |
-| --------- | ------------------------------------------- |
-| `pending` | `approved`, `declined`, `failed`, `expired` |
-| `approved`| `refunded`                                  |
-| demais    | nenhum (estados finais)                     |
+| De        | Para permitido                                           |
+| --------- | -------------------------------------------------------- |
+| `pending` | `approved`, `declined`, `failed`, `expired`, `cancelled` |
+| `approved`| `refunded`                                               |
+| demais    | nenhum (estados finais)                                  |
 
 Mesmo status de novo → "sem mudança" (não é erro e não grava histórico).
 
@@ -88,6 +88,7 @@ aparece na API.
 | GET    | `/api/orders`                       | —                                       | `200 { orders: Order[] }` (mais novo antes) | 401                    |
 | GET    | `/api/orders/:id`                   | —                                       | `200 { order }` com `history`              | 400, 401, 404            |
 | POST   | `/api/orders/:id/refund`            | —                                       | `200 { order }` (status `refunded`)        | 400, 401, 404, 409, 502  |
+| POST   | `/api/orders/:id/cancel`            | —                                       | `200 { order }` (status `cancelled`)       | 400, 401, 404, 409, 502  |
 | POST   | `/api/orders/:id/simular-pagamento` | `{ resultado: "aprovado" \| "recusado" }` | `202 { order }`                          | 400, 401, 404, 409, 502  |
 | GET    | `/api/orders/:id/download`          | —                                       | `200` arquivo (`Content-Disposition: attachment`) | 400, 401, 403, 404 |
 
@@ -139,7 +140,8 @@ aparece na API.
 | `/pedidos/:id`   | sim   | Status, Pix simulado, botões de simular, Baixar quando aprovado      |
 
 Rótulos de status nas telas: `pending` Aguardando pagamento · `approved` Pago ·
-`declined` Recusado · `failed` Falhou · `expired` Expirado · `refunded` Estornado.
+`declined` Recusado · `failed` Falhou · `expired` Expirado · `refunded` Estornado ·
+`cancelled` Cancelado.
 
 ## Banco (Prisma, resumo)
 

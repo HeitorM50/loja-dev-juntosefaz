@@ -5,17 +5,19 @@ export const ORDER_STATUSES = [
   'failed',
   'expired',
   'refunded',
+  'cancelled',
 ] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
-  pending: ['approved', 'declined', 'failed', 'expired'],
+  pending: ['approved', 'declined', 'failed', 'expired', 'cancelled'],
   approved: ['refunded'],
   declined: [],
   failed: [],
   expired: [],
   refunded: [],
+  cancelled: [],
 };
 
 export type TransitionResult =

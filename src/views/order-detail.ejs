@@ -106,6 +106,33 @@
           </button>
         </div>
       </div>
+
+      <div class="cancel-box">
+        <button
+          type="button"
+          class="btn btn-ghost"
+          data-action="cancel-order"
+        >
+          Cancelar pedido
+        </button>
+        <div class="cancel-confirm" data-cancel-confirm hidden>
+          <span class="cancel-confirm__prompt">Cancelar este pedido?</span>
+          <button
+            type="button"
+            class="btn btn-danger"
+            data-action="confirm-cancel-order"
+          >
+            Confirmar cancelamento
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            data-action="abort-cancel-order"
+          >
+            Voltar
+          </button>
+        </div>
+      </div>
     </section>
 
     <div data-approved-slot></div>

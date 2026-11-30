@@ -46,9 +46,10 @@ com a Juntos Se Faz real.
 | DOM-11 | Mudar o status de um pedido grava o novo status e uma linha no histórico (de, para, origem, data)   | integr. |
 | DOM-12 | Uma mudança proibida não altera nada no banco                                                       | integr. |
 | DOM-13 | Centavos viram reais para o gateway sem erro de arredondamento (3990 → 39.9, 1999 → 19.99, 100 → 1, 1 → 0.01), e valores negativos ou quebrados são recusados | unid.   |
-| DOM-14 | Todas as 36 combinações de/para batem com a tabela de status do contrato                            | unid.   |
+| DOM-14 | Todas as combinações de/para, agora com `cancelled`, batem com a tabela de status do contrato | unid.   |
 | DOM-15 | Duas mudanças iguais ao mesmo tempo no mesmo pedido gravam um histórico só, e nenhuma delas dá erro | integr. |
 | DOM-16 | Mudar o status de um pedido inexistente dá "não encontrado", e um status desconhecido é recusado sem tocar no banco | integr. |
+| DOM-17 | De "aguardando" pode ir para "cancelado", e "cancelado" é final                                     | unid.   |
 
 ## GW — Cliente do gateway Juntos Se Faz (tarefa #1)
 
@@ -144,6 +145,10 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | PED-26 | Dois estornos ao mesmo tempo chamam o estorno do gateway uma vez só                                  | integr. |
 | PED-27 | Se o Pix foi criado mas o banco falhou ao salvar, o pedido não vira "falhou" e o erro fica no log com o id do pagamento | integr. |
 | PED-28 | Mais de 20 compras por minuto do mesmo usuário respondem 429                                         | integr. |
+| PED-29 | O dono cancela um pedido aguardando: o cancelamento é chamado no gateway e o status vira "cancelado" | integr. |
+| PED-30 | Cancelar pedido que não está aguardando responde 409, e o de outro usuário responde 404 (sem chamar o gateway) | integr. |
+| PED-31 | Se o gateway falhar ao cancelar, responde 502 e o pedido continua aguardando                         | integr. |
+| PED-32 | Cancelar e simular pagamento ao mesmo tempo no mesmo pedido: só um vale, e o outro responde 409      | integr. |
 
 ## WH — Webhook e simulador de pagamento (tarefa #3)
 
@@ -192,6 +197,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | UI-18 | O código do produto na tela vem do slug: a inicial de até três partes, em maiúsculas (`guia-git-iniciantes` → `GGI`, `mapa-node` → `MN`); slug sem partes vira `LD` | unid.   |
 | UI-19 | Produto com ilustração em `public/img/produtos/<slug>.svg` mostra a imagem no catálogo e na página do produto; produto sem ilustração mostra a miniatura em CSS | integr. |
 | UI-20 | O pedido aguardando mostra um QR code gerado a partir do código Pix do próprio pedido, com o aviso "QR de teste · não pagável"; pedido pago não mostra QR | integr. |
+| UI-21 | O pedido aguardando mostra o botão "cancelar pedido"; o cancelado mostra o selo "Cancelado" e não mostra QR, simulador nem Baixar | integr. |
 | UI-22 | Datas e horários aparecem no horário de Brasília, mesmo com o servidor em outro fuso | unid.   |
 
 ## E2E — Ponta a ponta no navegador (tarefa #10)
@@ -200,6 +206,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | ------ | ----------------------------------------------------------------------------------------------------------------------- | ---- |
 | E2E-01 | Um visitante se cadastra, compra, vê o QR, simula o pagamento aprovado, vê o status virar "Pago" sozinho e baixa o arquivo | e2e  |
 | E2E-02 | Um pedido pago é estornado, o selo vira "Estornado" e o download fica bloqueado                                         | e2e  |
+| E2E-03 | Na tela de login, o botão "entrar como demo" entra na conta demo                                                        | e2e  |
 
 ## DOC — Documentação da API (tarefa #6)
 

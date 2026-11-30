@@ -977,9 +977,9 @@ describe('GW — Cliente do gateway Juntos Se Faz', () => {
   });
 
   it('GW-14 — Estorno, aprovação, recusa e cancelamento num pagamento existente nunca são repetidos automaticamente', async () => {
-    // Estorno, aprovação e recusa com 503 ou 429 recebem exatamente 1 requisição cada
+    // Estorno, aprovação, recusa e cancelamento com 503 ou 429 recebem exatamente 1 requisição cada
     for (const status of [503, 429] as const) {
-      for (const action of ['refund', 'approve', 'decline'] as const) {
+      for (const action of ['refund', 'approve', 'decline', 'cancel'] as const) {
         const mock = await startMockGateway((_req, res) => {
           res.writeHead(status, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: `http_${status}` }));
@@ -997,18 +997,45 @@ describe('GW — Cliente do gateway Juntos Se Faz', () => {
             ? gw.refundPayment(`pay_gw14_${status}`)
             : action === 'approve'
               ? gw.approvePayment(`pay_gw14_${status}`)
-              : gw.declinePayment(`pay_gw14_${status}`);
+              : action === 'decline'
+                ? gw.declinePayment(`pay_gw14_${status}`)
+                : gw.cancelPayment(`pay_gw14_${status}`);
 
         await expect(call).rejects.toThrowError(GatewayUnavailableError);
         expect(
           mock.requests,
           `${action} com ${status} deve fazer 1 requisição só`,
         ).toHaveLength(1);
+        expect(mock.requests[0].method).toBe('POST');
+        expect(mock.requests[0].url).toBe(
+          `/payments/pay_gw14_${status}/${action}`,
+        );
       }
     }
 
-    // Estorno com conexão recusada também não repete
+    // Cancelamento com 200 chama POST /payments/:id/cancel e devolve o status
     {
+      const mock = await startMockGateway((_req, res) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ id: 'pay_gw14_ok', status: 'cancelled' }));
+      });
+      closers.push(mock.close);
+
+      const gw = new JuntosSeFazGateway({
+        baseUrl: mock.baseUrl,
+        token: 'token-gw14',
+      });
+
+      const res = await gw.cancelPayment('pay_gw14_ok');
+      expect(res).toEqual({ paymentId: 'pay_gw14_ok', status: 'cancelled' });
+      expect(mock.requests).toHaveLength(1);
+      expect(`${mock.requests[0].method} ${mock.requests[0].url}`).toBe(
+        'POST /payments/pay_gw14_ok/cancel',
+      );
+    }
+
+    // Estorno e cancelamento com conexão recusada também não repetem
+    for (const action of ['refund', 'cancel'] as const) {
       const warnCalls: unknown[] = [];
       const closedUrl = await getClosedBaseUrl();
       const gw = new JuntosSeFazGateway({
@@ -1022,9 +1049,11 @@ describe('GW — Cliente do gateway Juntos Se Faz', () => {
         },
       });
 
-      await expect(gw.refundPayment('pay_gw14_refused')).rejects.toThrowError(
-        GatewayUnavailableError,
-      );
+      const call =
+        action === 'refund'
+          ? gw.refundPayment('pay_gw14_refused')
+          : gw.cancelPayment('pay_gw14_refused');
+      await expect(call).rejects.toThrowError(GatewayUnavailableError);
       expect(warnCalls).toHaveLength(0);
     }
   });

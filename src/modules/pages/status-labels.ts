@@ -1,6 +1,6 @@
 import type { OrderEventSource, OrderStatus } from '@prisma/client';
 
-// Rótulos de status em português exigidos pelo contrato (UI-06)
+// Rótulos de status em português exigidos pelo contrato (UI-06, UI-21)
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   pending: 'Aguardando pagamento',
   approved: 'Pago',
@@ -8,6 +8,7 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
   failed: 'Falhou',
   expired: 'Expirado',
   refunded: 'Estornado',
+  cancelled: 'Cancelado',
 };
 
 export const STATUS_BADGE_CLASSES: Record<OrderStatus, string> = {
@@ -17,6 +18,7 @@ export const STATUS_BADGE_CLASSES: Record<OrderStatus, string> = {
   failed: 'badge--failed',
   expired: 'badge--expired',
   refunded: 'badge--refunded',
+  cancelled: 'badge--cancelled',
 };
 
 export const EVENT_SOURCE_LABELS: Record<OrderEventSource, string> = {

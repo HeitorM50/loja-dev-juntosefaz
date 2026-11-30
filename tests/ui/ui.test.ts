@@ -563,4 +563,63 @@ describe('UI — Telas', () => {
     expect(res.headers['content-type']).toMatch(/text\/html/);
     expect(res.text.toLowerCase()).toContain('nenhum pedido ainda');
   });
+
+  it('UI-21 — O pedido aguardando mostra o botão "cancelar pedido"; o cancelado mostra o selo "Cancelado" e não mostra QR, simulador nem Baixar', async () => {
+    const user = await criarUsuario();
+    const product = await criarProduto({
+      slug: 'guia-ui21',
+      title: 'Guia de Teste UI-21',
+      priceCents: 2990,
+    });
+    const pendingOrder = await criarPedido({
+      userId: user.id,
+      productId: product.id,
+      status: 'pending',
+      pixCode: 'SIMULATED_PIX_NOT_PAYABLE_ui21_pending',
+    });
+    const cancelledOrder = await criarPedido({
+      userId: user.id,
+      productId: product.id,
+      status: 'cancelled',
+      pixCode: 'SIMULATED_PIX_NOT_PAYABLE_ui21_cancelled',
+    });
+
+    const { app } = createTestApp();
+    const agent = request.agent(app);
+    await loginComo(agent, user);
+
+    // Pedido aguardando mostra o botão "Cancelar pedido" e confirmação inline
+    const pendingRes = await agent.get(`/pedidos/${pendingOrder.id}`);
+    expect(pendingRes.status).toBe(200);
+    expect(pendingRes.text).toContain('data-action="cancel-order"');
+    expect(pendingRes.text).toMatch(/cancelar pedido/i);
+    expect(pendingRes.text).toContain('data-action="confirm-cancel-order"');
+    expect(pendingRes.text).toMatch(/confirmar cancelamento/i);
+
+    // Pedido cancelado mostra selo "Cancelado" e não mostra QR, simulador, cancelar nem Baixar
+    const cancelledRes = await agent.get(`/pedidos/${cancelledOrder.id}`);
+    expect(cancelledRes.status).toBe(200);
+    expect(cancelledRes.text).toContain('data-order-status="cancelled"');
+    expect(cancelledRes.text).toContain('badge--cancelled');
+    expect(cancelledRes.text).toContain('Cancelado');
+    expect(cancelledRes.text).not.toContain('pix-qr__img');
+    expect(cancelledRes.text).not.toContain('data:image/svg+xml');
+    expect(cancelledRes.text).not.toContain('não pagável');
+    expect(cancelledRes.text).not.toContain('data-action="simulate-payment"');
+    expect(cancelledRes.text).not.toContain('data-action="cancel-order"');
+    expect(cancelledRes.text).not.toContain(`/api/orders/${cancelledOrder.id}/download`);
+    expect(cancelledRes.text).not.toContain('Baixar arquivo');
+    expect(cancelledRes.text).not.toContain('data-polling-indicator');
+
+    // Lista /pedidos também exibe o selo "Cancelado"
+    const listRes = await agent.get('/pedidos');
+    expect(listRes.status).toBe(200);
+    const itemRegex = new RegExp(
+      `<li[^>]*data-order-id="${cancelledOrder.id}"[^>]*>[\\s\\S]*?<\\/li>`,
+    );
+    const match = listRes.text.match(itemRegex);
+    expect(match).not.toBeNull();
+    expect(match![0]).toContain('Cancelado');
+    expect(match![0]).toContain('badge--cancelled');
+  });
 });

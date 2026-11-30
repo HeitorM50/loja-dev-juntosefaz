@@ -117,3 +117,48 @@ test('E2E-02 — Um pedido pago é estornado, o selo vira "Estornado" e o downlo
   const download = await page.request.get(`/api/orders/${order.id}/download`);
   expect(download.status()).toBe(403);
 });
+
+test('E2E-03 — Na tela de login, o botão "entrar como demo" entra na conta demo', async ({
+  page,
+}) => {
+  await page.goto('/entrar');
+  await expect(page.locator('[data-demo-box]')).toBeVisible();
+  await page.getByRole('button', { name: 'Entrar como demo' }).click();
+
+  await expect(page).toHaveURL(/\/pedidos$/);
+  await expect(page.locator('.user-name')).toHaveText('Conta Demo');
+
+  // Aproveita a sessão da conta demo para validar o cancelamento de um Pix pendente
+  let dialogOpened = false;
+  page.on('dialog', async (dialog) => {
+    dialogOpened = true;
+    await dialog.dismiss();
+  });
+
+  await page.goto(`/produtos/${PRODUCT_SLUG}`);
+  await page.getByRole('button', { name: 'Comprar com Pix' }).click();
+  await expect(page).toHaveURL(/\/pedidos\/[0-9a-f-]{36}$/);
+  await expect(statusBadge(page)).toHaveText('Aguardando pagamento');
+  await expect(page.getByAltText(/QR code Pix deste pedido/)).toBeVisible();
+
+  // Confirmação em dois cliques na própria página, sem window.confirm()
+  await page.getByRole('button', { name: 'Cancelar pedido' }).click();
+  await page.getByRole('button', { name: 'Confirmar cancelamento' }).click();
+  expect(dialogOpened).toBe(false);
+
+  await expect(statusBadge(page)).toHaveText('Cancelado');
+  await expect(page.getByRole('alert')).toHaveText('Pedido cancelado com sucesso.');
+  await expect(page.getByAltText(/QR code Pix deste pedido/)).toHaveCount(0);
+  await expect(page.locator('[data-action="simulate-payment"]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Baixar arquivo' })).toHaveCount(0);
+  const history = page.locator('[data-order-history] li');
+  await expect(history).toHaveCount(1);
+  await expect(history.last()).toContainText('Aguardando pagamento → Cancelado');
+
+  // Persiste depois de recarregar
+  await page.reload();
+  await expect(statusBadge(page)).toHaveText('Cancelado');
+  await expect(page.getByAltText(/QR code Pix deste pedido/)).toHaveCount(0);
+  await expect(page.locator('[data-action="simulate-payment"]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Baixar arquivo' })).toHaveCount(0);
+});
