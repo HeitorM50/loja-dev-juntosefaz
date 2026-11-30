@@ -1,0 +1,37 @@
+# Override só para o E2E (tarefa #10): sobe a imagem de produção atrás de um Caddy,
+# igual ao servidor, e publica só o Caddy na porta 3100.
+# Uso (de dentro da raiz do repo): e2e/app.sh up | down | logs
+# Não lê o .env da raiz: todas as variáveis vêm do ambiente do comando.
+services:
+  db:
+    # Banco descartável: sem porta no host e sem volume (some no "down")
+    ports: !reset []
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  app:
+    env_file: !reset []
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      # Endereço interno: o simulador entrega o webhook para o próprio container
+      APP_URL: http://localhost:3000
+      JSF_API_URL: ${JSF_API_URL:-https://www.juntosefaz.com.br/gateway/api/v1}
+      JSF_API_TOKEN: ${JSF_API_TOKEN:?defina JSF_API_TOKEN (token real da Juntos Se Faz staging)}
+      SESSION_SECRET: ${E2E_SESSION_SECRET:?defina E2E_SESSION_SECRET}
+      WEBHOOK_SECRET: ${E2E_WEBHOOK_SECRET:?defina E2E_WEBHOOK_SECRET}
+      # O Caddy fica na frente (como em produção): confiar no X-Forwarded-* dele
+      TRUST_PROXY: 'true'
+    # Só o proxy publica porta
+    ports: !reset []
+
+  proxy:
+    image: caddy:2-alpine
+    volumes:
+      - ./e2e/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - '${E2E_PORT:-3100}:80'
+    depends_on:
+      app:
+        condition: service_healthy

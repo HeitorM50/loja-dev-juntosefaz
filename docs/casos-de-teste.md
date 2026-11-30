@@ -180,6 +180,13 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | UI-19 | Produto com ilustração em `public/img/produtos/<slug>.svg` mostra a imagem no catálogo e na página do produto; produto sem ilustração mostra a miniatura em CSS | integr. |
 | UI-20 | O pedido aguardando mostra um QR code gerado a partir do código Pix do próprio pedido, com o aviso "QR de teste · não pagável"; pedido pago não mostra QR | integr. |
 
+## E2E — Ponta a ponta no navegador (tarefa #10)
+
+| ID     | Caso                                                                                                                    | Tipo |
+| ------ | ----------------------------------------------------------------------------------------------------------------------- | ---- |
+| E2E-01 | Um visitante se cadastra, compra, vê o QR, simula o pagamento aprovado, vê o status virar "Pago" sozinho e baixa o arquivo | e2e  |
+| E2E-02 | Um pedido pago é estornado, o selo vira "Estornado" e o download fica bloqueado                                         | e2e  |
+
 ## DOC — Documentação da API (tarefa #6)
 
 | ID     | Caso                                                                          | Tipo    |
