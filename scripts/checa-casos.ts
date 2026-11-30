@@ -9,16 +9,17 @@ interface CaseEntry {
 }
 
 const DOC_PATH = path.resolve(process.cwd(), 'docs/casos-de-teste.md');
-const TESTS_DIR = path.resolve(process.cwd(), 'tests');
+// tests/ = Vitest (*.test.ts); e2e/ = Playwright (*.e2e.ts, tarefa #10)
+const TEST_DIRS = ['tests', 'e2e'].map((dir) => path.resolve(process.cwd(), dir));
 
 function parseDocumentCases(markdown: string): CaseEntry[] {
   const cases: CaseEntry[] = [];
   const lines = markdown.split(/\r?\n/);
 
   for (const line of lines) {
-    // Linhas de tabela no formato: | BASE-01 | descrição | integr. |
+    // Linhas de tabela no formato: | BASE-01 | descrição | integr. | (o grupo pode ter dígito, ex.: E2E-01)
     const match = line.match(
-      /^\|\s*([A-Z]+-\d+)\s*\|\s*(.+?)\s*\|\s*([^|]+?)\s*\|$/,
+      /^\|\s*([A-Z][A-Z0-9]*-\d+)\s*\|\s*(.+?)\s*\|\s*([^|]+?)\s*\|$/,
     );
     if (!match) continue;
 
@@ -41,7 +42,7 @@ function collectTestFiles(dir: string): string[] {
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       result.push(...collectTestFiles(fullPath));
-    } else if (/\.(test|spec)\.(ts|tsx|js|mjs|cjs)$/.test(entry.name)) {
+    } else if (/\.(test|spec|e2e)\.(ts|tsx|js|mjs|cjs)$/.test(entry.name)) {
       result.push(fullPath);
     }
   }
@@ -52,7 +53,7 @@ function extractTestedIds(testFiles: string[]): Set<string> {
   const found = new Set<string>();
   // Aceita it(...), test(...), it.skipIf(...)(...), test.skip(...), etc.
   const pattern =
-    /\b(?:it|test)(?:\.[a-zA-Z]+(?:\([^)]*\))?)*\s*\(\s*(['"`])([A-Z]+-\d+)\s+—\s+/g;
+    /\b(?:it|test)(?:\.[a-zA-Z]+(?:\([^)]*\))?)*\s*\(\s*(['"`])([A-Z][A-Z0-9]*-\d+)\s+—\s+/g;
 
   for (const file of testFiles) {
     const content = fs.readFileSync(file, 'utf-8');
@@ -88,7 +89,7 @@ function main(): void {
     process.exit(1);
   }
 
-  const testFiles = collectTestFiles(TESTS_DIR);
+  const testFiles = TEST_DIRS.flatMap(collectTestFiles);
   const testedIds = extractTestedIds(testFiles);
 
   let hasError = false;

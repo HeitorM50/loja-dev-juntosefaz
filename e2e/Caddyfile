@@ -1,0 +1,9 @@
+# Proxy só do E2E (tarefa #10), no mesmo papel do Caddy de produção (deploy/Caddyfile).
+# Sem HTTPS de verdade aqui: o navegador fala http://localhost:3100, mas o app precisa
+# "saber" que está atrás de HTTPS para mandar o cookie Secure (express-session com
+# NODE_ENV=production e TRUST_PROXY=true). Por isso o X-Forwarded-Proto vai fixo.
+:80 {
+	reverse_proxy app:3000 {
+		header_up X-Forwarded-Proto https
+	}
+}

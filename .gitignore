@@ -4,6 +4,10 @@
 !.env.example
 !deploy/.env.prod.example
 
+# Saída do Playwright
+playwright-report/
+test-results/
+
 # Configuração local de agentes (não faz parte da entrega)
 .claude/
 

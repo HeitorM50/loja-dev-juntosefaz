@@ -194,6 +194,13 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | UI-20 | O pedido aguardando mostra um QR code gerado a partir do código Pix do próprio pedido, com o aviso "QR de teste · não pagável"; pedido pago não mostra QR | integr. |
 | UI-22 | Datas e horários aparecem no horário de Brasília, mesmo com o servidor em outro fuso | unid.   |
 
+## E2E — Ponta a ponta no navegador (tarefa #10)
+
+| ID     | Caso                                                                                                                    | Tipo |
+| ------ | ----------------------------------------------------------------------------------------------------------------------- | ---- |
+| E2E-01 | Um visitante se cadastra, compra, vê o QR, simula o pagamento aprovado, vê o status virar "Pago" sozinho e baixa o arquivo | e2e  |
+| E2E-02 | Um pedido pago é estornado, o selo vira "Estornado" e o download fica bloqueado                                         | e2e  |
+
 ## DOC — Documentação da API (tarefa #6)
 
 | ID     | Caso                                                                          | Tipo    |
