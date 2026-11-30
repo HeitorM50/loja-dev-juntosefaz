@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Valida o corpo da criação de pedido (D41); campos extras (como amount/price) são descartados pelo Zod
+// Valida o corpo da criação de pedido; campos extras (como amount/price) são descartados pelo Zod
 export const createOrderBodySchema = z.object({
   productSlug: z
     .string({ required_error: 'productSlug é obrigatório' })

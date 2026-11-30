@@ -179,6 +179,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | WH-17 | Simular com `result` inválido ou com o corpo vazio responde 400                                         | integr. |
 | WH-18 | "Aprovar" e "recusar" simulados ao mesmo tempo: só um vale, e o outro responde 409                      | integr. |
 | WH-19 | Com `ENABLE_SIMULATOR` desligado, a simulação responde 404 e nada muda                                  | integr. |
+| WH-20 | Simular o pagamento de um Pix vencido responde 409 sem aprovar: o pedido vira "expirado" (ou continua aguardando, se o gateway falhar ao expirar) | integr. |
 
 ## UI — Telas (tarefa #5)
 
@@ -227,4 +228,4 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 
 ---
 
-**Total:** 154 casos (BASE 10 · DOM 17 · GW 15 · PROD 3 · AUTH 18 · DEMO 5 · PED 37 · WH 19 · UI 26 · E2E 3 · DOC 1).
+**Total:** 155 casos (BASE 10 · DOM 17 · GW 15 · PROD 3 · AUTH 18 · DEMO 5 · PED 37 · WH 20 · UI 26 · E2E 3 · DOC 1).

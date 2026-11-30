@@ -303,14 +303,16 @@ src/
 ├─ middlewares/        # sessão, exige login, tratamento de erros
 ├─ modules/
 │  ├─ auth/            # cadastro, login, logout, /me
-│  ├─ orders/          # pedidos, estorno, download
+│  ├─ orders/          # checkout, pedidos, estorno, cancelamento, download
+│  │  ├─ order-lock.ts  # trava por pedido (uma ação de pagamento por vez)
+│  │  └─ expiration.ts  # prazo do Pix e expiração no gateway
 │  ├─ webhooks/        # receptor do webhook e simulador de pagamento
 │  ├─ products/        # catálogo
 │  └─ pages/           # rotas das telas
 ├─ docs/               # Swagger UI
 └─ views/              # templates EJS
 prisma/                # schema, migrations e seed
-tests/                 # 150 testes automáticos (um por caso)
+tests/                 # 151 testes automáticos (um por caso)
 e2e/                   # 3 testes no navegador (Playwright)
 deploy/                # produção: compose, Caddy, script de deploy
 docs/                  # contrato, casos de teste, gateway, deploy, guia de estilo
@@ -375,7 +377,7 @@ npm run dev
 
 ```bash
 docker compose up -d db-test   # PostgreSQL de testes (porta 5433)
-npm test                       # 150 testes (1 pulado sem token: GW-09, a chamada real ao staging)
+npm test                       # 151 testes (1 pulado sem token: GW-09, a chamada real ao staging)
 npm run casos                  # confere se todo caso de teste tem um teste
 npm run lint
 
@@ -451,7 +453,7 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
    (vermelho) e o código depois (verde). Assim, a saída do `npm test` é a lista de regras.
 3. `npm run casos` falha se alguma regra ficar sem teste, ou se algum teste não tiver regra.
 
-**154 casos** (153 automáticos + 1 conferência visual):
+**155 casos** (154 automáticos + 1 conferência visual):
 
 | Grupo | Casos | O que cobre |
 | --- | --- | --- |
@@ -462,7 +464,7 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
 | AUTH | 18 | Cadastro, login, sessão, bcrypt, limite de tentativas, proxy |
 | DEMO | 5 | Conta de demonstração ligada e desligada, seed |
 | PED | 37 | Checkout, compra, estorno, cancelamento, expiração do Pix, download, dono do pedido, falhas do gateway, concorrência |
-| WH | 19 | Assinatura, idempotência, eventos, simulador (e simulador desligado) |
+| WH | 20 | Assinatura, idempotência, eventos, simulador (desligado e Pix vencido) |
 | UI | 26 | Telas, checkout, ilustrações, QR do Pix, rótulos de status, XSS, redirecionamento seguro, fuso horário, tema |
 | E2E | 3 | No navegador, contra o staging real: compra completa, estorno, conta demo e cancelamento |
 | DOC | 1 | Swagger completo em relação ao contrato |
@@ -603,7 +605,7 @@ aprovava.
 - **Defini o produto e a arquitetura:** a loja de produtos digitais, o gateway Juntos Se
   Faz, a stack (Node, Express, TypeScript, EJS, PostgreSQL, Docker), as regras de negócio
   (compra só com login, download só com pagamento aprovado) e o deploy na AWS.
-- **Aprovei, uma a uma, as 154 regras de comportamento** (os casos de teste em português)
+- **Aprovei, uma a uma, as 155 regras de comportamento** (os casos de teste em português)
   antes de qualquer linha de código, e decidi cada regra nova que surgiu nas revisões.
 - **Montei o processo de qualidade:** TDD a partir dessas regras, revisão por um modelo de
   outro fornecedor (quem escreve não revisa), um revisor dedicado aos testes e teste de
@@ -659,16 +661,16 @@ implementação.
   com validade curta (hoje o app lê o arquivo do disco depois de conferir dono e status).
 - Imagem montada no servidor; o ideal seria montar no CI, publicar num registry e fazer
   deploy automático a cada merge.
-- `npm audit` aponta avisos em dependências do **Prisma** e do **Zod** cuja correção exige
-  versões com mudanças incompatíveis (Prisma 7, Zod 4). O risco do Zod (consumo de memória
-  com coleções gigantes) é contido pelo limite de 100 kb no corpo das requisições.
+- `npm audit --omit=dev` aponta avisos no **Prisma CLI** e no **Zod** cuja correção exige
+  versões com mudanças incompatíveis (Prisma 7, Zod 4). O do Prisma está na CLI de migração,
+  que só lê a nossa própria configuração no deploy; o do Zod (consumo de memória com coleções
+  gigantes) é contido pelo limite de 100 kb no corpo e por nenhum schema validar listas.
+  A imagem Docker já não leva as dependências de desenvolvimento.
 - **Cancelar × pagamento confirmado ao mesmo tempo:** hoje o único remetente de webhook é o
   simulador, que usa a mesma trava por pedido. Com um gateway real, um webhook de "pago" pode
   chegar enquanto o cliente cancela; a garantia vem do próprio gateway, que recusa cancelar
   um pagamento já pago (a loja responde 502 e o pedido segue pago). O receptor do webhook não
   usa a trava de propósito, para não travar esperando o simulador.
-- A imagem Docker leva também as dependências de desenvolvimento (o seed roda com `tsx` na
-  subida); o próximo passo seria rodar o seed como etapa separada e enxugar a imagem.
 - Painel administrativo e programa de afiliados ficaram fora do escopo.
 
 ## Documentação complementar
@@ -676,7 +678,7 @@ implementação.
 | Documento | Conteúdo |
 | --- | --- |
 | [`docs/api-contrato.md`](docs/api-contrato.md) | Contrato da API: rotas, erros, status, banco, variáveis |
-| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 154 regras em português |
+| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 155 regras em português |
 | [`docs/gateway-juntosefaz.md`](docs/gateway-juntosefaz.md) | Reconhecimento do gateway e implicações |
 | [`docs/gateway-validacao.md`](docs/gateway-validacao.md) | Verificações reais no staging e limitações contornadas |
 | [`docs/deploy.md`](docs/deploy.md) | Deploy na AWS, medição de memória, custos |

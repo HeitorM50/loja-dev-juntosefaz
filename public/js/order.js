@@ -380,7 +380,7 @@
     });
   });
 
-  // Botão de cancelamento com confirmação em dois cliques na própria página (D37, UI-21)
+  // Botão de cancelamento com confirmação em dois cliques na própria página
   const cancelBtn = root.querySelector('[data-action="cancel-order"]');
   const cancelConfirm = root.querySelector('[data-cancel-confirm]');
   const confirmCancelBtn = root.querySelector(

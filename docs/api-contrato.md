@@ -134,6 +134,7 @@ A rota antiga `POST /api/orders/:id/simular-pagamento` (`{ resultado: "aprovado"
 Com o simulador ligado:
 
 1. Confere dono e status `pending` (senão `404`/`409`).
+   Se o Pix já passou do prazo (`PIX_EXPIRATION_MINUTES`), expira no gateway, marca `expired` e responde `409`, sem aprovar (WH-20).
 2. Chama `POST /payments/:paymentId/approve` (ou `/decline`) na Juntos Se Faz.
 3. Monta o evento, assina com `WEBHOOK_SECRET` e envia para o nosso `/webhooks/juntosefaz`.
 

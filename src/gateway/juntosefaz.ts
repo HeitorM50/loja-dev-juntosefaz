@@ -71,7 +71,7 @@ function extractRetryableNetworkCode(err: unknown): string | null {
   return null;
 }
 
-// Interpreta Retry-After em segundos ou data HTTP (RFC 7231), com teto de 2 s (D34)
+// Interpreta Retry-After em segundos ou data HTTP (RFC 7231), com teto de 2 s
 function parseRetryAfterMs(
   headerValue: string | null,
   nowMs = Date.now(),
