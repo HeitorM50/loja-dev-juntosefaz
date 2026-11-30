@@ -25,6 +25,7 @@ services:
       TRUST_PROXY: 'true'
       # Liga a conta demo no E2E (E2E-03)
       DEMO_ACCOUNT: 'true'
+      ENABLE_SIMULATOR: 'true'
     # Só o proxy publica porta
     ports: !reset []
 

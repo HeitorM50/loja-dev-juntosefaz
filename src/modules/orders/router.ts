@@ -35,7 +35,7 @@ function getGateway(req: Request): PaymentGateway {
   return req.app.locals.gateway as PaymentGateway;
 }
 
-// Rotas da API de pedidos (POST /:id/simular-pagamento fica no simulationRouter, tarefa #3)
+// Rotas da API de pedidos (POST /:id/simulate-payment fica no simulationRouter, tarefa #3)
 export const ordersRouter = Router();
 
 ordersRouter.post('/', requireAuth, createOrderRateLimiter, async (req, res) => {

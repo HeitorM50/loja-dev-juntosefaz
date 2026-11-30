@@ -105,8 +105,8 @@ test('E2E-02 — Um pedido pago é estornado, o selo vira "Estornado" e o downlo
   expect(created.status(), await created.text()).toBe(201);
   const { order } = (await created.json()) as { order: { id: string } };
 
-  const simulated = await page.request.post(`/api/orders/${order.id}/simular-pagamento`, {
-    data: { resultado: 'aprovado' },
+  const simulated = await page.request.post(`/api/orders/${order.id}/simulate-payment`, {
+    data: { result: 'approved' },
   });
   expect(simulated.status(), await simulated.text()).toBe(202);
 

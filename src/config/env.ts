@@ -51,6 +51,21 @@ const envSchema = z
         return z.NEVER;
       }
     }),
+    // Simulador de pagamento (D42): desligado por padrão; sem ele, a rota responde 404
+    ENABLE_SIMULATOR: z.unknown().transform((value, ctx) => {
+      try {
+        return parseBooleanFlag(value, 'ENABLE_SIMULATOR');
+      } catch (err) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            err instanceof Error
+              ? err.message
+              : 'ENABLE_SIMULATOR deve ser true ou false',
+        });
+        return z.NEVER;
+      }
+    }),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {

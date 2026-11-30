@@ -221,10 +221,12 @@ pagesRouter.get('/pedidos/:id', async (req, res, next) => {
         ? await qrPixDataUri(order.pixCode)
         : null;
 
+    const env = req.app.locals.env as Env | undefined;
     renderPage(req, res, next, 'order-detail', {
       title: `Pedido #${order.id.slice(0, 8)} — Loja Dev`,
       scripts: ['/js/order.js'],
-      data: { order, qrPix },
+      // Sem ENABLE_SIMULATOR o bloco do simulador nem é renderizado (UI-25)
+      data: { order, qrPix, simulatorEnabled: Boolean(env?.ENABLE_SIMULATOR) },
     });
   } catch (err) {
     next(err);

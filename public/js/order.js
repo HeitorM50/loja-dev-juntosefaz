@@ -266,8 +266,9 @@
   );
   simulateButtons.forEach(function (button) {
     button.addEventListener('click', async function () {
-      const resultado = button.getAttribute('data-result');
-      if (!resultado) return;
+      // 'approved' ou 'declined', direto do data-result do botão
+      const simulationResult = button.getAttribute('data-result');
+      if (!simulationResult) return;
 
       clearAlert();
       simulateButtons.forEach(function (b) {
@@ -276,10 +277,10 @@
 
       try {
         const result = await apiRequest(
-          '/api/orders/' + encodeURIComponent(orderId) + '/simular-pagamento',
+          '/api/orders/' + encodeURIComponent(orderId) + '/simulate-payment',
           {
             method: 'POST',
-            body: JSON.stringify({ resultado: resultado }),
+            body: JSON.stringify({ result: simulationResult }),
           },
         );
 
@@ -301,10 +302,10 @@
         }
         await refreshOrderStatus();
         showAlert(
-          resultado === 'aprovado'
+          simulationResult === 'approved'
             ? 'Pagamento aprovado! Seu download já está liberado.'
             : 'Pagamento recusado simulado com sucesso.',
-          resultado === 'aprovado' ? 'success' : 'info',
+          simulationResult === 'approved' ? 'success' : 'info',
         );
       } catch {
         showAlert('Erro de conexão ao simular o pagamento.', 'error');

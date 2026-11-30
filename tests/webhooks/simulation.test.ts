@@ -4,6 +4,7 @@ import request from 'supertest';
 import { prisma } from '../../src/db/prisma';
 import { FakeGateway } from '../../src/gateway/fake';
 import { GatewayUnavailableError } from '../../src/gateway/types';
+import type { Env } from '../../src/config/env';
 import { createTestApp } from '../helpers/app';
 import { loginComo } from '../helpers/auth';
 import { limparBanco } from '../helpers/db';
@@ -39,8 +40,11 @@ class SlowGateway extends FakeGateway {
   }
 }
 
-function montarApp(gateway: FakeGateway = new FakeGateway()) {
-  const ctx = createTestApp({ gateway });
+function montarApp(
+  gateway: FakeGateway = new FakeGateway(),
+  env: Partial<Env> = {},
+) {
+  const ctx = createTestApp({ gateway, env });
   const entregas: Entrega[] = [];
   ctx.app.locals.deliverWebhook = async (url: string, body: string, signature: string) => {
     entregas.push({ url, body, signature });
@@ -55,7 +59,7 @@ function montarApp(gateway: FakeGateway = new FakeGateway()) {
 }
 
 function rota(orderId: string): string {
-  return `/api/orders/${orderId}/simular-pagamento`;
+  return `/api/orders/${orderId}/simulate-payment`;
 }
 
 describe('WH — Simulador de pagamento', () => {
@@ -74,7 +78,14 @@ describe('WH — Simulador de pagamento', () => {
     const agent = request.agent(app);
     await loginComo(agent, user);
 
-    const res = await agent.post(rota(order.id)).send({ resultado: 'aprovado' });
+    // A rota antiga em português (antes da D43) não existe mais, nem com o simulador ligado
+    const antiga = await agent
+      .post(`/api/orders/${order.id}/simular-pagamento`)
+      .send({ resultado: 'aprovado' });
+    expect(antiga.status).toBe(404);
+    expect(gateway.calls).toHaveLength(0);
+
+    const res = await agent.post(rota(order.id)).send({ result: 'approved' });
 
     expect(res.status).toBe(202);
     expect(res.body.order).toMatchObject({ id: order.id, status: 'approved' });
@@ -108,7 +119,7 @@ describe('WH — Simulador de pagamento', () => {
     const agent = request.agent(app);
     await loginComo(agent, user);
 
-    const res = await agent.post(rota(order.id)).send({ resultado: 'recusado' });
+    const res = await agent.post(rota(order.id)).send({ result: 'declined' });
 
     expect(res.status).toBe(202);
     expect(res.body.order).toMatchObject({ id: order.id, status: 'declined' });
@@ -127,7 +138,7 @@ describe('WH — Simulador de pagamento', () => {
     const agent = request.agent(app);
     await loginComo(agent, intruso);
 
-    const res = await agent.post(rota(order.id)).send({ resultado: 'aprovado' });
+    const res = await agent.post(rota(order.id)).send({ result: 'approved' });
 
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
@@ -144,7 +155,7 @@ describe('WH — Simulador de pagamento', () => {
     const agent = request.agent(app);
     await loginComo(agent, user);
 
-    const res = await agent.post(rota(order.id)).send({ resultado: 'recusado' });
+    const res = await agent.post(rota(order.id)).send({ result: 'declined' });
 
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('INVALID_TRANSITION');
@@ -158,7 +169,7 @@ describe('WH — Simulador de pagamento', () => {
     const { app, gateway, entregas } = montarApp();
     const order = await criarPedido({ status: 'pending' });
 
-    const res = await request(app).post(rota(order.id)).send({ resultado: 'aprovado' });
+    const res = await request(app).post(rota(order.id)).send({ result: 'approved' });
 
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('UNAUTHENTICATED');
@@ -174,7 +185,7 @@ describe('WH — Simulador de pagamento', () => {
     const agent = request.agent(app);
     await loginComo(agent, user);
 
-    const res = await agent.post(rota(order.id)).send({ resultado: 'aprovado' });
+    const res = await agent.post(rota(order.id)).send({ result: 'approved' });
 
     expect(res.status).toBe(502);
     expect(res.body.error.code).toBe('PAYMENT_PROVIDER_ERROR');
@@ -187,17 +198,19 @@ describe('WH — Simulador de pagamento', () => {
     expect(await prisma.orderEvent.count({ where: { orderId: order.id } })).toBe(0);
   });
 
-  it('WH-17 — Simular com `resultado` inválido ou com o corpo vazio responde 400', async () => {
+  it('WH-17 — Simular com `result` inválido ou com o corpo vazio responde 400', async () => {
     const { app, gateway, entregas } = montarApp();
     const user = await criarUsuario();
     const order = await criarPedido({ status: 'pending', userId: user.id });
     const agent = request.agent(app);
     await loginComo(agent, user);
 
-    const invalido = await agent.post(rota(order.id)).send({ resultado: 'talvez' });
+    const invalido = await agent.post(rota(order.id)).send({ result: 'talvez' });
     const vazio = await agent.post(rota(order.id)).set('Content-Type', 'application/json').send('');
+    // O corpo antigo em português (antes da D43) também é recusado
+    const corpoAntigo = await agent.post(rota(order.id)).send({ resultado: 'aprovado' });
 
-    for (const res of [invalido, vazio]) {
+    for (const res of [invalido, vazio, corpoAntigo]) {
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
     }
@@ -218,8 +231,8 @@ describe('WH — Simulador de pagamento', () => {
     await loginComo(abaB, user);
 
     const [aprovar, recusar] = await Promise.all([
-      abaA.post(rota(order.id)).send({ resultado: 'aprovado' }),
-      abaB.post(rota(order.id)).send({ resultado: 'recusado' }),
+      abaA.post(rota(order.id)).send({ result: 'approved' }),
+      abaB.post(rota(order.id)).send({ result: 'declined' }),
     ]);
 
     const statuses = [aprovar.status, recusar.status].sort();
@@ -238,5 +251,29 @@ describe('WH — Simulador de pagamento', () => {
     const historico = await prisma.orderEvent.findMany({ where: { orderId: order.id } });
     expect(historico).toHaveLength(1);
     expect(historico[0]).toMatchObject({ from: 'pending', to: esperado, source: 'webhook' });
+  });
+
+  it('WH-19 — Com `ENABLE_SIMULATOR` desligado, a simulação responde 404 e nada muda', async () => {
+    const { app, gateway, entregas } = montarApp(new FakeGateway(), { ENABLE_SIMULATOR: false });
+    const user = await criarUsuario();
+    const order = await criarPedido({ status: 'pending', userId: user.id });
+    const agent = request.agent(app);
+    await loginComo(agent, user);
+
+    const logado = await agent.post(rota(order.id)).send({ result: 'approved' });
+    // Sem login também é 404 (e não 401): a rota não revela que existe
+    const visitante = await request(app).post(rota(order.id)).send({ result: 'approved' });
+    const inexistente = await agent.post('/api/orders/rota-que-nao-existe');
+
+    for (const res of [logado, visitante]) {
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual(inexistente.body);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+    }
+    expect(gateway.calls).toHaveLength(0);
+    expect(entregas).toHaveLength(0);
+    const atual = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(atual.status).toBe('pending');
+    expect(await prisma.orderEvent.count({ where: { orderId: order.id } })).toBe(0);
   });
 });

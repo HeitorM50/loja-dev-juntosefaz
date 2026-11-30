@@ -30,7 +30,7 @@
 | --- | --- |
 | **Sem persistência (amnésia):** `GET /payments/:id` devolve `pending` mesmo logo após aprovar o pagamento. | O **PostgreSQL é a fonte da verdade** do status dos pedidos; o gateway é chamado para executar ações, não para consultar estado. |
 | **Aceita qualquer transição:** estornar um pagamento recusado responde `200` com `refunded`. | A **máquina de estados é nossa** (`src/domain/payment-status.ts` + `transicionarPedido()`), recusando transições proibidas com `409 INVALID_TRANSITION`. |
-| **Pix não pagável:** o `pix_code` retornado é simulado e não liquida dinheiro real. | O **simulador de pagamento** (`POST /api/orders/:id/simular-pagamento`) permite aprovar ou recusar compras no ambiente de testes. |
+| **Pix não pagável:** o `pix_code` retornado é simulado e não liquida dinheiro real. | O **simulador de pagamento** (`POST /api/orders/:id/simulate-payment`) permite aprovar ou recusar compras no ambiente de testes. |
 | **Sem webhooks reais:** o staging não envia notificações HTTP de mudança de status para a loja. | O simulador envia um **webhook assinado (HMAC-SHA256)** para o receptor real `POST /webhooks/juntosefaz`, com verificação em tempo constante e idempotência por `event_id`. |
 | **Rate limit de 120 req/min:** excesso de chamadas retorna `429`. | O cliente aplica **nova tentativa segura (D34)** apenas na criação do Pix e somente em `429` (respeitando `Retry-After` em segundos ou data HTTP, até 2 s) e falha de conexão ou de DNS antes do envio (`ECONNREFUSED`, `ENOTFOUND`, `EAI_AGAIN`), no máximo 2 vezes esperando 300 ms e depois 900 ms. |
 

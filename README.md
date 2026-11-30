@@ -55,12 +55,15 @@ pedidos, estorno e entrega do arquivo.
 **Para o cliente**
 - Catálogo e página de produto, com preço em reais.
 - Cadastro, login e logout (sessão em cookie protegido).
+- **Checkout** com nome e e-mail do pagador e aceite dos [termos](https://lojadev.duckdns.org/termos), validado no
+  navegador e no servidor (erro ao lado do campo). Nome e e-mail vão para o gateway.
 - Compra com **Pix** gerado pelo gateway Juntos Se Faz.
 - Tela do pedido com o **status atualizado automaticamente** (a cada 5 s), o **QR code
   do Pix** (gerado no servidor a partir do código do gateway, marcado como de teste e não
   pagável), o código com botão de copiar e uma trilha *pedido → pagamento → download*.
 - **Simulador de pagamento** (aprovar ou recusar), porque o Pix do ambiente de testes não
-  pode ser pago de verdade.
+  pode ser pago de verdade. Só existe com `ENABLE_SIMULATOR=true`; em produção real, fica
+  desligado.
 - **Download liberado só com o pagamento aprovado** e só para o dono do pedido.
 - "Meus pedidos": histórico com o selo de status de cada compra e a linha do tempo de
   cada mudança (de onde veio: API, webhook ou gateway).
@@ -154,7 +157,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant G as Juntos Se Faz
 
-    C->>L: POST /api/orders { productSlug }
+    C->>L: POST /api/orders { productSlug, payer, acceptTerms }
     L->>DB: cria pedido "pending" (preço vem do banco)
     L->>G: POST /payments { amount, method: "pix" }
     G-->>L: { id, pix_code }
@@ -163,7 +166,7 @@ sequenceDiagram
     loop a cada 5 s
         C->>L: GET /api/orders/:id
     end
-    C->>L: POST /api/orders/:id/simular-pagamento
+    C->>L: POST /api/orders/:id/simulate-payment
     L->>G: POST /payments/:id/approve
     L->>L: POST /webhooks/juntosefaz (assinado)
     L->>DB: pending → approved (origem: webhook)
@@ -305,7 +308,7 @@ src/
 ├─ docs/               # Swagger UI
 └─ views/              # templates EJS
 prisma/                # schema, migrations e seed
-tests/                 # 140 testes automáticos (um por caso)
+tests/                 # 146 testes automáticos (um por caso)
 e2e/                   # 3 testes no navegador (Playwright)
 deploy/                # produção: compose, Caddy, script de deploy
 docs/                  # contrato, casos de teste, gateway, deploy, guia de estilo
@@ -370,7 +373,7 @@ npm run dev
 
 ```bash
 docker compose up -d db-test   # PostgreSQL de testes (porta 5433)
-npm test                       # 140 testes
+npm test                       # 146 testes (1 pulado sem token: GW-09, a chamada real ao staging)
 npm run casos                  # confere se todo caso de teste tem um teste
 npm run lint
 
@@ -397,6 +400,7 @@ e2e/app.sh down
 | `NODE_ENV` | `development` | `development`, `test` ou `production` |
 | `TRUST_PROXY` | `false` | `true` só atrás de proxy reverso (ex.: Caddy) |
 | `DEMO_ACCOUNT` | `false` | `true` cria e libera a conta de demonstração |
+| `ENABLE_SIMULATOR` | `false` | `true` liga o simulador de pagamento (ligado na demo; desligado em produção real) |
 
 Segredos ficam **só** no `.env` local e no `.env.prod` do servidor, nunca no repositório.
 Os modelos são [`.env.example`](.env.example) e
@@ -422,7 +426,7 @@ Especificação: [`docs/openapi.yaml`](docs/openapi.yaml). Contrato completo:
 | GET | `/api/orders/:id` | ✔ | Pedido com histórico |
 | POST | `/api/orders/:id/refund` | ✔ | Estorno (só de pedido pago) |
 | POST | `/api/orders/:id/cancel` | ✔ | Cancelamento (só de pedido aguardando) |
-| POST | `/api/orders/:id/simular-pagamento` | ✔ | Simula o banco e o gateway |
+| POST | `/api/orders/:id/simulate-payment` | ✔ | Simula o banco e o gateway |
 | GET | `/api/orders/:id/download` | ✔ | Arquivo (só pago e só do dono) |
 | POST | `/webhooks/juntosefaz` | assinatura | Recebe eventos de pagamento |
 
@@ -444,19 +448,19 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
    (vermelho) e o código depois (verde). Assim, a saída do `npm test` é a lista de regras.
 3. `npm run casos` falha se alguma regra ficar sem teste, ou se algum teste não tiver regra.
 
-**144 casos** (143 automáticos + 1 conferência visual):
+**150 casos** (149 automáticos + 1 conferência visual):
 
 | Grupo | Casos | O que cobre |
 | --- | --- | --- |
 | BASE | 10 | Servidor, erros, cabeçalhos de segurança, variáveis de ambiente, saúde |
 | DOM | 17 | Máquina de estados, histórico, concorrência, centavos |
-| GW | 14 | Cliente do gateway, timeout, erros, nova tentativa segura, token nunca exposto, staging real |
+| GW | 15 | Cliente do gateway, dados do pagador, timeout, erros, nova tentativa segura, token nunca exposto, staging real |
 | PROD | 3 | Catálogo |
 | AUTH | 18 | Cadastro, login, sessão, bcrypt, limite de tentativas, proxy |
 | DEMO | 5 | Conta de demonstração ligada e desligada, seed |
-| PED | 32 | Compra, estorno, cancelamento, download, dono do pedido, falhas do gateway, concorrência |
-| WH | 18 | Assinatura, idempotência, eventos, simulador |
-| UI | 23 | Telas, ilustrações, QR do Pix, rótulos de status, XSS, redirecionamento seguro, fuso horário, tema |
+| PED | 34 | Checkout, compra, estorno, cancelamento, download, dono do pedido, falhas do gateway, concorrência |
+| WH | 19 | Assinatura, idempotência, eventos, simulador (e simulador desligado) |
+| UI | 25 | Telas, checkout, ilustrações, QR do Pix, rótulos de status, XSS, redirecionamento seguro, fuso horário, tema |
 | E2E | 3 | No navegador, contra o staging real: compra completa, estorno, conta demo e cancelamento |
 | DOC | 1 | Swagger completo em relação ao contrato |
 
@@ -484,9 +488,9 @@ Além do TDD:
 Prints gerados automaticamente por `npm run screenshots` (Playwright), com dados reais do
 staging. Todos estão em [`docs/screenshots/`](docs/screenshots/), em 375 px e 1280 px.
 
-| Catálogo | Produto | Entrar (com a conta demo) |
+| Catálogo | Checkout (nome, e-mail e aceite) | Entrar (com a conta demo) |
 | --- | --- | --- |
-| <img src="docs/screenshots/catalogo-1280.png" alt="Catálogo" width="260"> | <img src="docs/screenshots/produto-1280.png" alt="Página do produto" width="260"> | <img src="docs/screenshots/entrar-1280.png" alt="Tela de login com o quadro da conta de demonstração" width="260"> |
+| <img src="docs/screenshots/catalogo-1280.png" alt="Catálogo" width="260"> | <img src="docs/screenshots/checkout-1280.png" alt="Página do produto com o formulário de checkout" width="260"> | <img src="docs/screenshots/entrar-1280.png" alt="Tela de login com o quadro da conta de demonstração" width="260"> |
 
 | Pedido aguardando (QR do Pix) | Pago (linha do tempo) | Estornado |
 | --- | --- | --- |
@@ -540,6 +544,8 @@ staging. Todos estão em [`docs/screenshots/`](docs/screenshots/), em 375 px e 1
   cobrança já ter sido criada.
 - **Conta de demonstração** só existe e só entra com `DEMO_ACCOUNT=true`; desligada, o login
   dela é recusado mesmo que a conta continue no banco (a senha é pública no README).
+- **Simulador** só responde com `ENABLE_SIMULATOR=true`; desligado, a rota dá 404 como uma
+  rota que não existe (nem revela que existe) e a tela não mostra os botões.
 - **Em produção:** HTTPS com HSTS, e só o proxy fica exposto (app e banco sem porta pública).
 
 ## Deploy
@@ -594,7 +600,7 @@ aprovava.
 - **Defini o produto e a arquitetura:** a loja de produtos digitais, o gateway Juntos Se
   Faz, a stack (Node, Express, TypeScript, EJS, PostgreSQL, Docker), as regras de negócio
   (compra só com login, download só com pagamento aprovado) e o deploy na AWS.
-- **Aprovei, uma a uma, as 144 regras de comportamento** (os casos de teste em português)
+- **Aprovei, uma a uma, as 150 regras de comportamento** (os casos de teste em português)
   antes de qualquer linha de código, e decidi cada regra nova que surgiu nas revisões.
 - **Montei o processo de qualidade:** TDD a partir dessas regras, revisão por um modelo de
   outro fornecedor (quem escreve não revisa), um revisor dedicado aos testes e teste de
@@ -646,7 +652,8 @@ implementação.
   gateway de produção, bastaria apontar o webhook real para `/webhooks/juntosefaz`.
 - Status por polling; com mais usuários, valeria Server-Sent Events ou WebSocket.
 - PostgreSQL em container na própria EC2; o próximo passo seria **RDS** com backup
-  automático.
+  automático, e os arquivos de `storage/` iriam para o **S3**, entregues por URL assinada
+  com validade curta (hoje o app lê o arquivo do disco depois de conferir dono e status).
 - Imagem montada no servidor; o ideal seria montar no CI, publicar num registry e fazer
   deploy automático a cada merge.
 - `npm audit` aponta avisos em dependências do **Prisma** e do **Zod** cuja correção exige
@@ -666,7 +673,7 @@ implementação.
 | Documento | Conteúdo |
 | --- | --- |
 | [`docs/api-contrato.md`](docs/api-contrato.md) | Contrato da API: rotas, erros, status, banco, variáveis |
-| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 144 regras em português |
+| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 150 regras em português |
 | [`docs/gateway-juntosefaz.md`](docs/gateway-juntosefaz.md) | Reconhecimento do gateway e implicações |
 | [`docs/gateway-validacao.md`](docs/gateway-validacao.md) | Verificações reais no staging e limitações contornadas |
 | [`docs/deploy.md`](docs/deploy.md) | Deploy na AWS, medição de memória, custos |

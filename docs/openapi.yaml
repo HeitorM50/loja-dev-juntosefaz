@@ -428,10 +428,14 @@ paths:
         '502':
           $ref: '#/components/responses/PaymentProviderError'
 
-  /api/orders/{id}/simular-pagamento:
+  /api/orders/{id}/simulate-payment:
     post:
       summary: Simulação de processamento de pagamento Pix
-      description: Endpoint de desenvolvimento/homologação para simular a resposta de aprovação ou recusa do pagamento no gateway e disparar o webhook assinado correspondente.
+      description: >-
+        Endpoint de desenvolvimento/homologação para simular a resposta de aprovação ou recusa do
+        pagamento no gateway e disparar o webhook assinado correspondente.
+        Disponível só com `ENABLE_SIMULATOR=true` (padrão `false`); desligado, responde
+        `404 NOT_FOUND` como uma rota inexistente, sem chamar o gateway nem enviar webhook.
       security:
         - sessionCookie: []
       parameters:
@@ -861,15 +865,15 @@ components:
     SimulationInput:
       type: object
       properties:
-        resultado:
+        result:
           type: string
           enum:
-            - aprovado
-            - recusado
-          example: "aprovado"
+            - approved
+            - declined
+          example: "approved"
           description: Simulação do status de retorno do gateway
       required:
-        - resultado
+        - result
 
     WebhookEventType:
       type: string

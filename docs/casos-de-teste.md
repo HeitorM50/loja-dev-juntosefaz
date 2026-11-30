@@ -173,8 +173,9 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | WH-14 | Simular sem login responde 401                                                                          | integr. |
 | WH-15 | Os eventos "falhou", "expirou" e "estornado" levam o pedido ao status certo                              | integr. |
 | WH-16 | Se o gateway falhar ao simular, responde 502 e o pedido continua aguardando                             | integr. |
-| WH-17 | Simular com `resultado` inválido ou com o corpo vazio responde 400                                      | integr. |
+| WH-17 | Simular com `result` inválido ou com o corpo vazio responde 400                                         | integr. |
 | WH-18 | "Aprovar" e "recusar" simulados ao mesmo tempo: só um vale, e o outro responde 409                      | integr. |
+| WH-19 | Com `ENABLE_SIMULATOR` desligado, a simulação responde 404 e nada muda                                  | integr. |
 
 ## UI — Telas (tarefa #5)
 
@@ -204,6 +205,7 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 | UI-22 | Datas e horários aparecem no horário de Brasília, mesmo com o servidor em outro fuso | unid.   |
 | UI-23 | Toda página aplica o tema salvo antes de desenhar (script `/js/theme.js` no `<head>`, antes do CSS) e o topo tem o botão de tema que alterna automático, claro e escuro | integr. |
 | UI-24 | A página do produto tem o formulário de checkout com rótulo em cada campo, validação no navegador e o erro ao lado do campo | integr. |
+| UI-25 | Com o simulador desligado, a tela do pedido não mostra os botões de simular                             | integr. |
 
 ## E2E — Ponta a ponta no navegador (tarefa #10)
 
@@ -221,4 +223,4 @@ Testado contra um **gateway falso local** que finge ser a Juntos Se Faz.
 
 ---
 
-**Total:** 144 casos (BASE 10 · DOM 17 · GW 14 · PROD 3 · AUTH 18 · DEMO 5 · PED 32 · WH 18 · UI 23 · E2E 3 · DOC 1).
+**Total:** 150 casos (BASE 10 · DOM 17 · GW 15 · PROD 3 · AUTH 18 · DEMO 5 · PED 34 · WH 19 · UI 25 · E2E 3 · DOC 1).

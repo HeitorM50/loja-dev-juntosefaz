@@ -33,6 +33,8 @@ export function buildTestEnv(overrides: Partial<Env> = {}): Env {
     NODE_ENV: 'test',
     TRUST_PROXY: false,
     DEMO_ACCOUNT: false,
+    // Ligado por padrão para os testes do simulador; WH-19 e UI-25 desligam explicitamente
+    ENABLE_SIMULATOR: true,
     ...overrides,
   };
 }
