@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!deploy/.env.prod.example
 
 # Configuração local de agentes (não faz parte da entrega)
 .claude/
