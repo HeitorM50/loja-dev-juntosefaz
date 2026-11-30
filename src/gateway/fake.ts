@@ -9,7 +9,8 @@ export type FakeGatewayMethod =
   | 'createPixPayment'
   | 'approvePayment'
   | 'declinePayment'
-  | 'refundPayment';
+  | 'refundPayment'
+  | 'cancelPayment';
 
 export interface FakeGatewayCall {
   method: FakeGatewayMethod;
@@ -89,5 +90,11 @@ export class FakeGateway implements PaymentGateway {
     this.calls.push({ method: 'refundPayment', args: { paymentId } });
     this.checkFailure('refundPayment');
     return { paymentId, status: 'refunded' };
+  }
+
+  async cancelPayment(paymentId: string): Promise<PaymentActionResult> {
+    this.calls.push({ method: 'cancelPayment', args: { paymentId } });
+    this.checkFailure('cancelPayment');
+    return { paymentId, status: 'cancelled' };
   }
 }

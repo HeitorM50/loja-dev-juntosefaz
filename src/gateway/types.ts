@@ -20,6 +20,7 @@ export interface PaymentGateway {
   approvePayment(paymentId: string): Promise<PaymentActionResult>;
   declinePayment(paymentId: string): Promise<PaymentActionResult>;
   refundPayment(paymentId: string): Promise<PaymentActionResult>;
+  cancelPayment(paymentId: string): Promise<PaymentActionResult>;
 }
 
 export class GatewayError extends Error {

@@ -1020,4 +1020,290 @@ describe('PED — Pedidos e pagamentos', () => {
       .send({ productSlug: product.slug });
     expect(otherRes.status).toBe(201);
   });
+
+  it('PED-29 — O dono cancela um pedido aguardando: o cancelamento é chamado no gateway e o status vira "cancelado"', async () => {
+    const user = await criarUsuario();
+    const product = await criarProduto({
+      slug: 'guia-cancelamento',
+      title: 'Guia de Cancelamento',
+      priceCents: 2990,
+    });
+    const order = await criarPedido({
+      userId: user.id,
+      productId: product.id,
+      status: 'pending',
+      gatewayPaymentId: 'pay_pending_29',
+    });
+
+    const { app, gateway } = createTestApp();
+
+    // Sem login responde 401
+    const unauthRes = await request(app).post(`/api/orders/${order.id}/cancel`);
+    expect(unauthRes.status).toBe(401);
+    expect(unauthRes.body.error.code).toBe('UNAUTHENTICATED');
+
+    const agent = request.agent(app);
+    await loginComo(agent, user);
+
+    // ID malformado responde 400
+    const badIdRes = await agent.post('/api/orders/id-invalido/cancel');
+    expect(badIdRes.status).toBe(400);
+    expect(badIdRes.body.error.code).toBe('VALIDATION_ERROR');
+
+    const res = await agent.post(`/api/orders/${order.id}/cancel`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      order: {
+        id: order.id,
+        status: 'cancelled',
+        amountCents: 2990,
+        pixCode: order.pixCode,
+        product: {
+          slug: 'guia-cancelamento',
+          title: 'Guia de Cancelamento',
+        },
+        createdAt: expect.any(String),
+        updatedAt: expect.any(String),
+      },
+    });
+    expect(res.body.order).not.toHaveProperty('userId');
+    expect(res.body.order.product).not.toHaveProperty('fileName');
+
+    expect(gateway.calls).toEqual([
+      {
+        method: 'cancelPayment',
+        args: { paymentId: 'pay_pending_29' },
+      },
+    ]);
+
+    const updated = await prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { events: true },
+    });
+    expect(updated.status).toBe('cancelled');
+    expect(updated.events).toHaveLength(1);
+    expect(updated.events[0]).toMatchObject({
+      from: 'pending',
+      to: 'cancelled',
+      source: 'api',
+    });
+
+    // Depois de cancelado, o download continua bloqueado (403)
+    const downloadRes = await agent.get(`/api/orders/${order.id}/download`);
+    expect(downloadRes.status).toBe(403);
+    expect(downloadRes.body.error.code).toBe('PAYMENT_NOT_APPROVED');
+  });
+
+  it('PED-30 — Cancelar pedido que não está aguardando responde 409, e o de outro usuário responde 404 (sem chamar o gateway)', async () => {
+    const owner = await criarUsuario();
+    const intruder = await criarUsuario();
+
+    const { app, gateway } = createTestApp();
+    const ownerAgent = request.agent(app);
+    await loginComo(ownerAgent, owner);
+
+    const nonPendingStatuses = [
+      'approved',
+      'declined',
+      'failed',
+      'expired',
+      'refunded',
+      'cancelled',
+    ] as const;
+
+    for (const status of nonPendingStatuses) {
+      const order = await criarPedido({
+        userId: owner.id,
+        status,
+        gatewayPaymentId: `pay_non_pending_${status}`,
+      });
+
+      const res = await ownerAgent.post(`/api/orders/${order.id}/cancel`);
+      expect(res.status, `status=${status}`).toBe(409);
+      expect(res.body, `status=${status}`).toEqual({
+        error: {
+          code: 'INVALID_TRANSITION',
+          message: expect.any(String),
+        },
+      });
+
+      const unchanged = await prisma.order.findUniqueOrThrow({
+        where: { id: order.id },
+      });
+      expect(unchanged.status, `status=${status}`).toBe(status);
+    }
+
+    // Pedido aguardando de outro usuário responde 404 e não chama o gateway
+    const otherPendingOrder = await criarPedido({
+      userId: owner.id,
+      status: 'pending',
+      gatewayPaymentId: 'pay_owner_pending_30',
+    });
+
+    const intruderAgent = request.agent(app);
+    await loginComo(intruderAgent, intruder);
+
+    const intruderRes = await intruderAgent.post(
+      `/api/orders/${otherPendingOrder.id}/cancel`,
+    );
+    expect(intruderRes.status).toBe(404);
+    expect(intruderRes.body).toEqual({
+      error: {
+        code: 'NOT_FOUND',
+        message: expect.any(String),
+      },
+    });
+
+    const stillPending = await prisma.order.findUniqueOrThrow({
+      where: { id: otherPendingOrder.id },
+    });
+    expect(stillPending.status).toBe('pending');
+    expect(gateway.calls).toHaveLength(0);
+  });
+
+  it('PED-31 — Se o gateway falhar ao cancelar, responde 502 e o pedido continua aguardando', async () => {
+    const user = await criarUsuario();
+    const order = await criarPedido({
+      userId: user.id,
+      status: 'pending',
+      gatewayPaymentId: 'pay_cancel_fail_31',
+    });
+
+    const { app, gateway } = createTestApp();
+    gateway.failNext(new GatewayUnavailableError('Gateway fora do ar'));
+
+    const agent = request.agent(app);
+    await loginComo(agent, user);
+
+    const res = await agent.post(`/api/orders/${order.id}/cancel`);
+
+    expect(res.status).toBe(502);
+    expect(res.body).toEqual({
+      error: {
+        code: 'PAYMENT_PROVIDER_ERROR',
+        message: expect.any(String),
+      },
+    });
+
+    const unchanged = await prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { events: true },
+    });
+    expect(unchanged.status).toBe('pending');
+    expect(unchanged.events).toHaveLength(0);
+  });
+
+  it(
+    'PED-32 — Cancelar e simular pagamento ao mesmo tempo no mesmo pedido: só um vale, e o outro responde 409',
+    async () => {
+      class SlowRaceFakeGateway extends FakeGateway {
+        private wait(): Promise<void> {
+          return new Promise((resolve) => setTimeout(resolve, 40));
+        }
+
+        override async approvePayment(
+          paymentId: string,
+        ): Promise<PaymentActionResult> {
+          await this.wait();
+          return super.approvePayment(paymentId);
+        }
+
+        override async cancelPayment(
+          paymentId: string,
+        ): Promise<PaymentActionResult> {
+          await this.wait();
+          return super.cancelPayment(paymentId);
+        }
+      }
+
+      const user = await criarUsuario();
+
+      // 5 rodadas para garantir a detecção determinística de corrida caso a trava seja removida
+      for (let round = 0; round < 5; round += 1) {
+        const slowGateway = new SlowRaceFakeGateway();
+        const { app } = createTestApp({ gateway: slowGateway });
+        const entregas: Array<{ url: string; body: string; signature: string }> =
+          [];
+        app.locals.deliverWebhook = async (
+          url: string,
+          body: string,
+          signature: string,
+        ) => {
+          entregas.push({ url, body, signature });
+          const res = await request(app)
+            .post(new URL(url).pathname)
+            .set('Content-Type', 'application/json')
+            .set('X-Signature', signature)
+            .send(body);
+          return { status: res.status };
+        };
+
+        const order = await criarPedido({
+          userId: user.id,
+          status: 'pending',
+          gatewayPaymentId: `pay_race_32_${round}`,
+        });
+
+        const abaCancelar = request.agent(app);
+        const abaSimular = request.agent(app);
+        await loginComo(abaCancelar, user);
+        await loginComo(abaSimular, user);
+
+        const [resCancelar, resSimular] = await Promise.all([
+          abaCancelar.post(`/api/orders/${order.id}/cancel`),
+          abaSimular
+            .post(`/api/orders/${order.id}/simular-pagamento`)
+            .send({ resultado: 'aprovado' }),
+        ]);
+
+        const cancelWon = resCancelar.status === 200;
+        const simWon = resSimular.status === 202;
+
+        expect(
+          cancelWon !== simWon,
+          `rodada ${round + 1}: cancelar=${resCancelar.status}, simular=${resSimular.status}`,
+        ).toBe(true);
+
+        if (cancelWon) {
+          expect(resCancelar.body.order.status).toBe('cancelled');
+          expect(resSimular.status).toBe(409);
+          expect(resSimular.body.error.code).toBe('INVALID_TRANSITION');
+          expect(slowGateway.calls, `rodada ${round + 1}`).toEqual([
+            {
+              method: 'cancelPayment',
+              args: { paymentId: `pay_race_32_${round}` },
+            },
+          ]);
+          expect(entregas, `rodada ${round + 1}`).toHaveLength(0);
+        } else {
+          expect(resSimular.body.order.status).toBe('approved');
+          expect(resCancelar.status).toBe(409);
+          expect(resCancelar.body.error.code).toBe('INVALID_TRANSITION');
+          expect(slowGateway.calls, `rodada ${round + 1}`).toEqual([
+            {
+              method: 'approvePayment',
+              args: { paymentId: `pay_race_32_${round}` },
+            },
+          ]);
+          expect(entregas, `rodada ${round + 1}`).toHaveLength(1);
+        }
+
+        const expectedStatus = cancelWon ? 'cancelled' : 'approved';
+        const expectedSource = cancelWon ? 'api' : 'webhook';
+        const finalOrder = await prisma.order.findUniqueOrThrow({
+          where: { id: order.id },
+          include: { events: true },
+        });
+        expect(finalOrder.status, `rodada ${round + 1}`).toBe(expectedStatus);
+        expect(finalOrder.events, `rodada ${round + 1}`).toHaveLength(1);
+        expect(finalOrder.events[0], `rodada ${round + 1}`).toMatchObject({
+          from: 'pending',
+          to: expectedStatus,
+          source: expectedSource,
+        });
+      }
+    },
+    15000,
+  );
 });

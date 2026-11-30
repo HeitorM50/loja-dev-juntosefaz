@@ -184,15 +184,19 @@ describe('DOM — Máquina de estados do pagamento', () => {
     expect(() => centsToReais(Number.POSITIVE_INFINITY)).toThrow(RangeError);
   });
 
-  it('DOM-14 — Todas as 36 combinações de/para batem com a tabela de status do contrato', () => {
-    const allowed: Record<OrderStatus, readonly OrderStatus[]> = {
-      pending: ['approved', 'declined', 'failed', 'expired'],
+  it('DOM-14 — Todas as combinações de/para, agora com `cancelled`, batem com a tabela de status do contrato', () => {
+    const allowed: Record<string, readonly string[]> = {
+      pending: ['approved', 'declined', 'failed', 'expired', 'cancelled'],
       approved: ['refunded'],
       declined: [],
       failed: [],
       expired: [],
       refunded: [],
+      cancelled: [],
     };
+
+    expect(ORDER_STATUSES).toHaveLength(7);
+    expect(ORDER_STATUSES).toContain('cancelled');
 
     let checked = 0;
     for (const from of ORDER_STATUSES) {
@@ -223,7 +227,7 @@ describe('DOM — Máquina de estados do pagamento', () => {
       }
     }
 
-    expect(checked).toBe(36);
+    expect(checked).toBe(49);
   });
 
   it(
@@ -283,5 +287,49 @@ describe('DOM — Máquina de estados do pagamento', () => {
     ).rejects.toBeInstanceOf(ValidationError);
 
     expect(transactionSpy).not.toHaveBeenCalled();
+  });
+
+  it('DOM-17 — De "aguardando" pode ir para "cancelado", e "cancelado" é final', () => {
+    const fromPending = evaluateTransition('pending', 'cancelled');
+    expect(fromPending).toEqual({
+      ok: true,
+      changed: true,
+      from: 'pending',
+      to: 'cancelled',
+    });
+
+    const sameStatus = evaluateTransition('cancelled', 'cancelled');
+    expect(sameStatus).toEqual({
+      ok: true,
+      changed: false,
+      from: 'cancelled',
+      to: 'cancelled',
+    });
+
+    const otherStatuses = [
+      'pending',
+      'approved',
+      'declined',
+      'failed',
+      'expired',
+      'refunded',
+    ] as const;
+
+    for (const target of otherStatuses) {
+      const res = evaluateTransition('cancelled', target);
+      expect(res.ok, `cancelled -> ${target} deveria ser proibido`).toBe(false);
+      if (!res.ok) {
+        expect(res.reason).toBe('invalid_transition');
+      }
+    }
+
+    // Não pode cancelar pedido já aprovado ou em outro estado final
+    for (const origin of ['approved', 'declined', 'failed', 'expired', 'refunded'] as const) {
+      const res = evaluateTransition(origin, 'cancelled');
+      expect(res.ok, `${origin} -> cancelled deveria ser proibido`).toBe(false);
+      if (!res.ok) {
+        expect(res.reason).toBe('invalid_transition');
+      }
+    }
   });
 });

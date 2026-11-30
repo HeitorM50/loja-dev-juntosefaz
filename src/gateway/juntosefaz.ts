@@ -168,9 +168,13 @@ export class JuntosSeFazGateway implements PaymentGateway {
     return this.executeAction(paymentId, 'refund');
   }
 
+  async cancelPayment(paymentId: string): Promise<PaymentActionResult> {
+    return this.executeAction(paymentId, 'cancel');
+  }
+
   private async executeAction(
     paymentId: string,
-    action: 'approve' | 'decline' | 'refund',
+    action: 'approve' | 'decline' | 'refund' | 'cancel',
   ): Promise<PaymentActionResult> {
     const safeId = encodeURIComponent(paymentId);
     const data = await this.requestJson(`/payments/${safeId}/${action}`);

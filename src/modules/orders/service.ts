@@ -218,6 +218,83 @@ export async function refundUserOrder(
   );
 }
 
+export async function cancelUserOrder(
+  userId: string,
+  orderId: string,
+  db: PrismaClient,
+  gateway: PaymentGateway,
+): Promise<SerializedOrder> {
+  // Mesma trava por pedido usada no estorno e no simulador: impede cancelar e simular ao mesmo tempo
+  return db.$transaction(
+    async (tx) => {
+      const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`
+        SELECT pg_try_advisory_xact_lock(hashtext(${'order-action:' + orderId})) AS locked`;
+
+      if (!locked) {
+        // Confere o dono antes do 409, para não revelar que o pedido de outro usuário existe
+        const own = await tx.order.findFirst({
+          where: { id: orderId, userId },
+          select: { id: true },
+        });
+        if (!own) {
+          throw new NotFoundError('Pedido não encontrado');
+        }
+        throw new InvalidTransitionError(
+          'Já existe uma operação em andamento para este pedido',
+        );
+      }
+
+      const order = await tx.order.findFirst({
+        where: { id: orderId, userId },
+        include: {
+          product: { select: publicOrderProductSelect },
+        },
+      });
+
+      if (!order) {
+        throw new NotFoundError('Pedido não encontrado');
+      }
+
+      // Só pedido aguardando pagamento pode ser cancelado (máquina de estados)
+      if (!canTransition(order.status, 'cancelled')) {
+        throw new InvalidTransitionError(
+          `Não é possível cancelar um pedido com status "${order.status}"`,
+        );
+      }
+
+      if (!order.gatewayPaymentId) {
+        logger.error('Pedido pendente sem gatewayPaymentId ao tentar cancelar', {
+          orderId: order.id,
+        });
+        throw new PaymentProviderError();
+      }
+
+      try {
+        await gateway.cancelPayment(order.gatewayPaymentId);
+      } catch (err) {
+        logger.error('Falha ao cancelar pagamento no gateway', {
+          orderId: order.id,
+          error: err,
+        });
+        throw new PaymentProviderError();
+      }
+
+      const { order: updatedOrder } = await transicionarPedido(
+        order.id,
+        'cancelled',
+        'api',
+        db,
+      );
+
+      return serializeOrder({
+        ...updatedOrder,
+        product: order.product,
+      });
+    },
+    { timeout: 20000 },
+  );
+}
+
 export interface DownloadFileTarget {
   filePath: string;
   fileName: string;

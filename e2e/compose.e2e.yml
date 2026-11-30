@@ -23,6 +23,8 @@ services:
       WEBHOOK_SECRET: ${E2E_WEBHOOK_SECRET:?defina E2E_WEBHOOK_SECRET}
       # O Caddy fica na frente (como em produção): confiar no X-Forwarded-* dele
       TRUST_PROXY: 'true'
+      # Liga a conta demo no E2E (E2E-03)
+      DEMO_ACCOUNT: 'true'
     # Só o proxy publica porta
     ports: !reset []
 

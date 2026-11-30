@@ -166,21 +166,29 @@ describe('WH — Webhook da Juntos Se Faz', () => {
 
   it('WH-07 — Webhook com mudança proibida (ex.: aprovar um pedido estornado) responde 200, é ignorado e o status se mantém', async () => {
     const { app, env } = createTestApp();
-    const order = await criarPedido({ status: 'refunded' });
-    const evento = montarEvento({ type: 'payment.approved', payment_id: order.gatewayPaymentId });
-    const body = JSON.stringify(evento);
+    for (const statusInicial of ['refunded', 'cancelled'] as const) {
+      const order = await criarPedido({ status: statusInicial });
+      const evento = montarEvento({
+        type: 'payment.approved',
+        payment_id: order.gatewayPaymentId,
+      });
+      const body = JSON.stringify(evento);
 
-    const res = await enviar(app, body, assinar(body, env.WEBHOOK_SECRET));
+      const res = await enviar(app, body, assinar(body, env.WEBHOOK_SECRET));
 
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ received: true, ignored: 'invalid_transition' });
-    const atual = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
-    expect(atual.status).toBe('refunded');
-    expect(await prisma.orderEvent.count()).toBe(0);
-    const registrado = await prisma.webhookEvent.findUnique({
-      where: { eventId: evento.event_id as string },
-    });
-    expect(registrado?.outcome).toBe('invalid_transition');
+      expect(res.status, statusInicial).toBe(200);
+      expect(res.body, statusInicial).toEqual({
+        received: true,
+        ignored: 'invalid_transition',
+      });
+      const atual = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+      expect(atual.status, statusInicial).toBe(statusInicial);
+      expect(await prisma.orderEvent.count({ where: { orderId: order.id } })).toBe(0);
+      const registrado = await prisma.webhookEvent.findUnique({
+        where: { eventId: evento.event_id as string },
+      });
+      expect(registrado?.outcome, statusInicial).toBe('invalid_transition');
+    }
   });
 
   it('WH-08 — Webhook sem `event_id` ou com tipo desconhecido responde 400', async () => {

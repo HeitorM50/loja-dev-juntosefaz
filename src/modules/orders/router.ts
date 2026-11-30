@@ -7,6 +7,7 @@ import type { PaymentGateway } from '../../gateway/types';
 import { requireAuth } from '../../middlewares/require-auth';
 import { createOrderBodySchema, orderIdParamSchema } from './schemas';
 import {
+  cancelUserOrder,
   createOrder,
   getUserOrderById,
   listUserOrders,
@@ -72,6 +73,20 @@ ordersRouter.post('/:id/refund', requireAuth, async (req, res) => {
   const userId = req.session.userId!;
 
   const order = await refundUserOrder(
+    userId,
+    id,
+    getPrisma(req),
+    getGateway(req),
+  );
+
+  res.status(200).json({ order });
+});
+
+ordersRouter.post('/:id/cancel', requireAuth, async (req, res) => {
+  const { id } = orderIdParamSchema.parse(req.params);
+  const userId = req.session.userId!;
+
+  const order = await cancelUserOrder(
     userId,
     id,
     getPrisma(req),

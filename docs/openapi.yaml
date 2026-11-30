@@ -367,6 +367,52 @@ paths:
         '502':
           $ref: '#/components/responses/PaymentProviderError'
 
+  /api/orders/{id}/cancel:
+    post:
+      summary: Cancelamento de um pedido aguardando pagamento
+      description: Solicita o cancelamento de um pedido com status pending junto ao gateway Juntos Se Faz. Transiciona o status para cancelled (estado final).
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identificador UUID do pedido
+          schema:
+            type: string
+            format: uuid
+            example: "92b8d003-8d07-4277-9fc2-0b2a8d38e9da"
+      responses:
+        '200':
+          description: Pedido cancelado com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order:
+                    $ref: '#/components/schemas/Order'
+                required:
+                  - order
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          description: Transição inválida (pedido não está aguardando pagamento ou há ação em andamento)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: INVALID_TRANSITION
+                  message: Transição de status proibida
+        '502':
+          $ref: '#/components/responses/PaymentProviderError'
+
   /api/orders/{id}/simular-pagamento:
     post:
       summary: Simulação de processamento de pagamento Pix
@@ -669,6 +715,7 @@ components:
         - failed
         - expired
         - refunded
+        - cancelled
       example: "pending"
 
     Order:
