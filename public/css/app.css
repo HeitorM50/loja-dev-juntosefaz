@@ -1706,6 +1706,39 @@ code {
   animation: rise var(--t-slow) var(--ease-out) both;
 }
 
+/* QR do Pix: chapa branca com fio forte, como um visor do painel */
+.pix-qr {
+  margin: 0 0 var(--s-4);
+  /* Ocupa só o tamanho do QR, sem esticar com o painel */
+  width: fit-content;
+  max-width: 100%;
+  align-self: flex-start;
+  justify-self: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  background: var(--plate);
+  border: 1px solid var(--ink);
+  border-radius: var(--r-2);
+}
+
+.pix-qr__img {
+  display: block;
+  width: 184px;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.pix-qr__label {
+  font: 0.6875rem var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
 .pix-box {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
