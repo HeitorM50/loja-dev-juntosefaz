@@ -4,7 +4,7 @@ A Loja Dev roda numa instância **EC2 `t3.micro`** (1 GiB de memória, 2 vCPUs, 
 na região **São Paulo (`sa-east-1`)**, com **Docker Compose** e o **Caddy** na frente,
 gerando e renovando o certificado HTTPS (Let's Encrypt) sozinho.
 
-**No ar:** https://15-229-165-61.sslip.io · Swagger: https://15-229-165-61.sslip.io/api/docs/
+**No ar:** https://lojadev.duckdns.org · Swagger: https://lojadev.duckdns.org/api/docs/
 
 ## Arquitetura
 
@@ -18,9 +18,11 @@ Internet ──80/443──▶ Caddy (HTTPS) ──▶ app (Node/Express :3000) 
 - `TRUST_PROXY=true` em produção: o app confia no `X-Forwarded-For` do Caddy para o
   limite de tentativas de login (decisão D27). Sem proxy na frente, isso fica desligado.
 - O simulador de pagamento entrega o webhook pela rede interna (`APP_URL=http://app:3000`).
-- `sslip.io` é um DNS público que transforma o IP em domínio (`15-229-165-61.sslip.io`
-  aponta para `15.229.165.61`), o que permite emitir um certificado HTTPS válido sem
-  comprar um domínio.
+- **Domínio:** `lojadev.duckdns.org`, um subdomínio grátis do [DuckDNS](https://www.duckdns.org)
+  apontando para o Elastic IP. O Caddy emite o certificado HTTPS para ele sozinho.
+- O endereço inicial, `15-229-165-61.sslip.io` (o `sslip.io` transforma um IP em domínio),
+  continua respondendo com um **redirecionamento permanente (301)** para o domínio novo,
+  mantendo o caminho, para nenhum link antigo quebrar (`REDIRECT_FROM` no `.env.prod`).
 
 ## Arquivos
 
@@ -77,7 +79,7 @@ na subida do app.
 ## Conferir
 
 ```bash
-curl https://15-229-165-61.sslip.io/health          # {"status":"ok","db":"ok"}
+curl https://lojadev.duckdns.org/health          # {"status":"ok","db":"ok"}
 ssh -i ~/.ssh/loja-dev.pem ubuntu@15.229.165.61 \
   'cd ~/loja-dev/deploy && docker compose -f compose.prod.yml --env-file .env.prod ps'
 ```

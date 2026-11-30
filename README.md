@@ -6,8 +6,8 @@ Loja de produtos digitais (guias, templates e checklists para devs iniciantes) c
 **pagamento Pix pelo gateway Juntos Se Faz**, em ambiente de testes. O cliente cria uma
 conta, compra, paga e o **download só é liberado quando o pagamento é aprovado**.
 
-**Aplicação no ar:** https://15-229-165-61.sslip.io
-**Documentação da API (Swagger):** https://15-229-165-61.sslip.io/api/docs/
+**Aplicação no ar:** https://lojadev.duckdns.org
+**Documentação da API (Swagger):** https://lojadev.duckdns.org/api/docs/
 
 <p>
   <img src="docs/screenshots/catalogo-1280.png" alt="Catálogo da Loja Dev no computador" width="68%">
@@ -70,7 +70,7 @@ pedidos, estorno e entrega do arquivo.
 
 ### Roteiro rápido para testar no link público
 
-1. Abra https://15-229-165-61.sslip.io e clique em **cadastrar**.
+1. Abra https://lojadev.duckdns.org e clique em **cadastrar**.
 2. Escolha um produto → **comprar**. O pedido nasce como *Aguardando pagamento*.
 3. Clique em **simular pagamento aprovado**. Em até 5 s o selo vira *Pago*.
 4. Clique em **baixar**. Faça outra compra e teste **simular pagamento recusado**.
@@ -220,7 +220,7 @@ src/
 ├─ docs/               # Swagger UI
 └─ views/              # templates EJS
 prisma/                # schema, migrations e seed
-tests/                 # 122 testes automáticos (um por caso)
+tests/                 # 123 testes automáticos (um por caso)
 deploy/                # produção: compose, Caddy, script de deploy
 docs/                  # contrato, casos de teste, gateway, deploy, guia de estilo
 ```
@@ -283,7 +283,7 @@ npm run dev
 
 ```bash
 docker compose up -d db-test   # PostgreSQL de testes (porta 5433)
-npm test                       # 122 testes
+npm test                       # 123 testes
 npm run casos                  # confere se todo caso de teste tem um teste
 npm run lint
 ```
@@ -310,7 +310,7 @@ Os modelos são [`.env.example`](.env.example) e
 
 ## API
 
-Documentação interativa: **https://15-229-165-61.sslip.io/api/docs/** (ou `/api/docs` local).
+Documentação interativa: **https://lojadev.duckdns.org/api/docs/** (ou `/api/docs` local).
 Especificação: [`docs/openapi.yaml`](docs/openapi.yaml). Contrato completo:
 [`docs/api-contrato.md`](docs/api-contrato.md).
 
@@ -349,7 +349,7 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
    (vermelho) e o código depois (verde). Assim, a saída do `npm test` é a lista de regras.
 3. `npm run casos` falha se alguma regra ficar sem teste, ou se algum teste não tiver regra.
 
-**123 casos** (122 automáticos + 1 conferência visual):
+**124 casos** (123 automáticos + 1 conferência visual):
 
 | Grupo | Casos | O que cobre |
 | --- | --- | --- |
@@ -360,7 +360,7 @@ O projeto foi feito em **TDD a partir de casos de teste escritos em português**
 | AUTH | 18 | Cadastro, login, sessão, bcrypt, limite de tentativas, proxy |
 | PED | 28 | Compra, estorno, download, dono do pedido, falhas do gateway, concorrência |
 | WH | 18 | Assinatura, idempotência, eventos, simulador |
-| UI | 18 | Telas, rótulos de status, XSS, redirecionamento seguro, responsividade |
+| UI | 19 | Telas, ilustrações, rótulos de status, XSS, redirecionamento seguro, responsividade |
 | DOC | 1 | Swagger completo em relação ao contrato |
 
 Além do TDD:
@@ -452,7 +452,7 @@ aprovava.
 - **Defini o produto e a arquitetura:** a loja de produtos digitais, o gateway Juntos Se
   Faz, a stack (Node, Express, TypeScript, EJS, PostgreSQL, Docker), as regras de negócio
   (compra só com login, download só com pagamento aprovado) e o deploy na AWS.
-- **Aprovei, uma a uma, as 123 regras de comportamento** (os casos de teste em português)
+- **Aprovei, uma a uma, as 124 regras de comportamento** (os casos de teste em português)
   antes de qualquer linha de código, e decidi cada regra nova que surgiu nas revisões.
 - **Montei o processo de qualidade:** TDD a partir dessas regras, revisão por um modelo de
   outro fornecedor (quem escreve não revisa), um revisor dedicado aos testes e teste de
@@ -514,7 +514,7 @@ implementação.
 | Documento | Conteúdo |
 | --- | --- |
 | [`docs/api-contrato.md`](docs/api-contrato.md) | Contrato da API: rotas, erros, status, banco, variáveis |
-| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 123 regras em português |
+| [`docs/casos-de-teste.md`](docs/casos-de-teste.md) | As 124 regras em português |
 | [`docs/gateway-juntosefaz.md`](docs/gateway-juntosefaz.md) | Reconhecimento do gateway e implicações |
 | [`docs/deploy.md`](docs/deploy.md) | Deploy na AWS, medição de memória, custos |
 | [`docs/guia-de-estilo.md`](docs/guia-de-estilo.md) | Identidade visual "painel" |

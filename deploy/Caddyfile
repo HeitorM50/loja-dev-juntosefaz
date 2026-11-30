@@ -1,7 +1,15 @@
 # Caddy: recebe o tráfego da internet, gera e renova o certificado HTTPS
 # (Let's Encrypt) sozinho e repassa as requisições para o app.
-# SITE_ADDRESS vem do .env.prod (ex.: 15-229-165-61.sslip.io).
+# SITE_ADDRESS e REDIRECT_FROM vêm do .env.prod.
+
+# Endereço principal da loja (ex.: lojadev.duckdns.org)
 {$SITE_ADDRESS} {
 	encode zstd gzip
 	reverse_proxy app:3000
+}
+
+# Endereço antigo: redireciona permanentemente para o principal, mantendo o caminho,
+# para que links antigos continuem funcionando
+{$REDIRECT_FROM} {
+	redir https://{$SITE_ADDRESS}{uri} permanent
 }

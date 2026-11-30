@@ -54,6 +54,7 @@ services:
       - '443:443'
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?defina SITE_ADDRESS no .env.prod}
+      REDIRECT_FROM: ${REDIRECT_FROM:?defina REDIRECT_FROM no .env.prod}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
